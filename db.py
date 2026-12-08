@@ -2,7 +2,6 @@
 from datetime import datetime, timezone
 
 from motor.motor_asyncio import AsyncIOMotorClient
-from pymongo import ReturnDocument
 
 from config import DB_NAME, MONGO_URI
 
