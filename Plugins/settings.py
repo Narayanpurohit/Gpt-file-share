@@ -148,7 +148,7 @@ def register(client):
                     buttons=[
                         [Button.inline("Force Sub", ("st:newmode:force_sub:" + str(cid)).encode())],
                         [Button.inline("Request to Join", ("st:newmode:request_to_join:" + str(cid)).encode())],
-                        [Button.inline("Cancel", b"st:cancel")])
+                        [Button.inline("Cancel", b"st:cancel")]])
             elif step == "add_admin":
                 if not value.isdigit():
                     raise ValueError("Numeric user ID bhejo.")
