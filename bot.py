@@ -1,32 +1,25 @@
 """Main entry point for the GPT File Share Telegram bot."""
 import asyncio
 import logging
-
 from telethon import TelegramClient
-
 from config import API_HASH, API_ID, BOT_TOKEN, validate_config
 from db import close_db, connect_db
 from Plugins.start import register as register_start
 from Plugins.genlink import register as register_genlink
 from Plugins.batch import register as register_batch
+from Plugins.settings import register as register_settings
 
-
-logging.basicConfig(
-    level=logging.INFO,
-    format="%(asctime)s | %(levelname)s | %(name)s | %(message)s",
-)
+logging.basicConfig(level=logging.INFO, format="%(asctime)s | %(levelname)s | %(name)s | %(message)s")
 logger = logging.getLogger(__name__)
-
 
 async def main():
     validate_config()
     await connect_db()
-
     client = TelegramClient("gpt_file_share_bot", API_ID, API_HASH)
     register_start(client)
     register_genlink(client)
     register_batch(client)
-
+    register_settings(client)
     try:
         await client.start(bot_token=BOT_TOKEN)
         me = await client.get_me()
@@ -35,7 +28,6 @@ async def main():
     finally:
         await client.disconnect()
         await close_db()
-
 
 if __name__ == "__main__":
     try:
