@@ -5,7 +5,7 @@ from datetime import datetime, timezone
 
 from telethon import events, utils
 
-from db import save_link
+from config import is_command_user_allowed\nfrom db import save_link
 
 
 def _message_type(message):
@@ -51,7 +51,7 @@ def register(client):
             await event.respond("❌ Please use /genlink in the bot's private chat.")
             return
 
-        message = await event.get_reply_message()
+        sender = await event.get_sender()\n        if not is_command_user_allowed(sender.id):\n            await event.respond("❌ Ye command sirf bot owner use kar sakta hai.")\n            return\n\n        message = await event.get_reply_message()
         if message is None:
             await event.respond("⚠️ Kisi message par reply karke /genlink bhejo.")
             return
