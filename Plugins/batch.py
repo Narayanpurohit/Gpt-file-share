@@ -185,6 +185,9 @@ def register(client):
             await event.respond("❌ Please use /batch in the bot's private chat.")
             return
         user = await event.get_sender()
+        if not is_command_user_allowed(user.id):
+            await event.respond("❌ Ye command sirf bot owner use kar sakta hai.")
+            return
         _BATCH_SESSIONS[user.id] = {"step": "first"}
         await event.respond(
             "📥 First message bhejo: DB channel se forward karo ya us message ka link bhejo.\n"
