@@ -62,6 +62,16 @@ async def get_user(user_id: int):
     return await users_collection.find_one({"user_id": user_id})
 
 
+async def add_requested_channel(user_id: int, channel_id: int):
+    """Remember a user's submitted join request without requiring admin approval."""
+    _require_collection(users_collection, "users")
+    result = await users_collection.update_one(
+        {"user_id": int(user_id)},
+        {"$addToSet": {"requested_channels": int(channel_id)}},
+    )
+    return result.modified_count > 0
+
+
 async def save_link(document):
     _require_collection(links_collection, "links")
     result = await links_collection.insert_one(document)

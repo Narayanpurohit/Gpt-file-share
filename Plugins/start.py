@@ -7,7 +7,7 @@ from telethon import Button, events, utils
 from telethon.tl.types import PeerChannel
 
 from config import PROTECT_CONTENT
-from db import add_user, get_link_by_token, get_batch_messages, get_settings
+from db import add_user, get_user, get_link_by_token, get_batch_messages, get_settings
 
 logger = logging.getLogger(__name__)
 
@@ -78,19 +78,38 @@ async def _delete_later(client, chat_id, message_ids, seconds):
         logger.exception("Auto-delete failed for chat %s", chat_id)
 
 
-async def _check_force_sub(client, user):
+async def _check_force_sub(client, user_id):
     settings = await get_settings()
+    user_data = await get_user(user_id) or {}
+    requested_channels = {int(cid) for cid in user_data.get("requested_channels", [])}
     missing = []
+
     for channel in settings.get("force_sub", []):
-        entity = None
-        try:
-            entity = await client.get_entity(PeerChannel(int(channel["channel_id"])))
-            await client.get_permissions(entity, user)
-        except Exception:
-            link = channel.get("invite_link") or (
-                "https://t.me/" + entity.username if entity and getattr(entity, "username", None) else None
-            )
-            missing.append((channel, link))
+        channel_id = int(channel["channel_id"])
+        mode = channel.get("mode", "force_sub")
+        if mode == "request_to_join":
+            # Submitting the request is enough; approval is intentionally not required.
+            if channel_id in requested_channels:
+                continue
+        else:
+            try:
+                entity = await client.get_entity(PeerChannel(channel_id))
+                await client.get_permissions(entity, user_id)
+                continue
+            except Exception:
+                logger.info("User %s has not joined force-sub channel %s", user_id, channel_id)
+
+        link = channel.get("invite_link")
+        if not link:
+            try:
+                entity = await client.get_entity(PeerChannel(channel_id))
+                username = getattr(entity, "username", None)
+                if username:
+                    link = "https://t.me/" + username
+            except Exception:
+                logger.warning("Could not resolve force-sub channel %s", channel_id)
+        missing.append((channel, link))
+
     return missing
 
 
@@ -139,15 +158,32 @@ def register(client):
             return
         user = await event.get_sender()
         await add_user(user)
-        missing = await _check_force_sub(client, user)
+        token = event.pattern_match.group(1)
+        if token == "fsub":
+            token = None
+        missing = await _check_force_sub(client, user.id)
         if missing:
             buttons = []
+            row = []
             for channel, link in missing:
                 if link:
-                    buttons.append([Button.url("Join " + channel.get("title", "Channel"), link)])
-            await event.respond("🔒 Link access ke liye pehle required channels join karo, phir /start dobara bhejo.", buttons=buttons or None)
+                    title = channel.get("title") or "Channel"
+                    row.append(Button.url("ᴊᴏɪɴ " + title[:22], link))
+                    if len(row) == 2:
+                        buttons.append(row)
+                        row = []
+            if row:
+                buttons.append(row)
+
+            bot = await client.get_me()
+            start_link = "https://t.me/" + bot.username + "?start=" + (token or "fsub")
+            buttons.append([Button.url("ᴊᴏɪɴᴇᴅ", start_link)])
+            await event.respond(
+                "🔒 ᴘʟᴇᴀsᴇ ᴊᴏɪɴ ᴏʀ sᴜʙᴍɪᴛ ᴀ ᴊᴏɪɴ ʀᴇǫᴜᴇsᴛ ғᴏʀ ᴛʜᴇ ᴄʜᴀɴɴᴇʟs ʙᴇʟᴏᴡ.\n"
+                "ᴛʜᴇɴ ᴛᴀᴘ ᴊᴏɪɴᴇᴅ ᴛᴏ ᴄᴏɴᴛɪɴᴜᴇ.",
+                buttons=buttons,
+            )
             return
-        token = event.pattern_match.group(1)
         if token:
             await _deliver_link(event, client, token, await get_settings())
             return
