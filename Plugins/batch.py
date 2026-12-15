@@ -40,7 +40,8 @@ async def _resolve_and_check(client, reference):
     """Resolve a channel reference and ensure this bot account can read it."""
     channel_ref, message_id = reference
     if isinstance(channel_ref, int):
-        raw_channel_id = int(str(abs(channel_ref))[3:]) if str(abs(channel_ref)).startswith("100") else abs(channel_ref)\n        entity = await client.get_entity(PeerChannel(raw_channel_id))
+        raw_channel_id = int(str(abs(channel_ref))[3:]) if str(abs(channel_ref)).startswith("100") else abs(channel_ref)
+        entity = await client.get_entity(PeerChannel(raw_channel_id))
     else:
         entity = await client.get_entity(channel_ref)
 
