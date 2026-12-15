@@ -8,7 +8,8 @@ from urllib.parse import urlparse
 from telethon import events, utils
 from telethon.tl.types import PeerChannel
 
-from config import is_command_user_allowed\nfrom db import save_batch_messages, save_link
+from config import is_command_user_allowed
+from db import save_batch_messages, save_link
 
 # In-memory wizard state, keyed by Telegram user ID.
 _BATCH_SESSIONS = {}
