@@ -154,9 +154,8 @@ async def _finish_batch(event, client, user_id, session, last_reference):
             await event.respond("❌ Is range mein koi accessible message nahi mila. Batch record create hua hai, lekin messages nahi mile.")
             return
 
-        from bson import ObjectId
-        from db import links_collection
-        await links_collection.update_one({"_id": ObjectId(str(batch_id))}, {"$set": {"total_messages": total}})
+        import db
+        await db.links_collection.update_one({"_id": batch_id}, {"$set": {"total_messages": total}})
 
         me = await client.get_me()
         if not me.username:
