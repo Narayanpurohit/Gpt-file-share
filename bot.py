@@ -18,8 +18,8 @@ async def main():
     client = TelegramClient("gpt_file_share_bot", API_ID, API_HASH)
     register_start(client)
     register_genlink(client)
-    register_batch(client)
     register_settings(client)
+    register_batch(client)
     try:
         await client.start(bot_token=BOT_TOKEN)
         me = await client.get_me()
