@@ -58,7 +58,7 @@ def _save_prompt(user_id, event, step):
     SESSIONS[user_id] = {"step": step, "chat_id": event.chat_id, "message_id": event.message_id}
 
 def register(client):
-    @client.on(events.NewMessage(pattern=r"^/settings(?:@\w+)?$"))
+    @client.on(events.NewMessage(pattern=r"^/settings(?:@\w+)?(?:\s|$)"))
     async def command(event):
         if not event.is_private:
             return
