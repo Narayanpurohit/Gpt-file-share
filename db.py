@@ -114,6 +114,10 @@ async def add_force_sub(channel_id, title, mode):
     _require_collection(settings_collection, "settings")
     await settings_collection.update_one(
         {"_id": "global"},
+        {"$pull": {"force_sub": {"channel_id": int(channel_id)} }},
+    )
+    await settings_collection.update_one(
+        {"_id": "global"},
         {"$addToSet": {"force_sub": {"channel_id": int(channel_id), "title": title, "mode": mode}}},
         upsert=True,
     )
