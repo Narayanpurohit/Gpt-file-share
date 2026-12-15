@@ -30,7 +30,7 @@ def _extract_reference(message):
     path = urlparse("https://" + match.group(0).split("://")[-1]).path.strip("/")
     parts = [part for part in path.split("/") if part]
     if len(parts) >= 3 and parts[0] == "c" and parts[1].isdigit() and parts[2].isdigit():
-        return int("-100" + parts[1]), int(parts[2])
+        return int(parts[1]), int(parts[2])
     if len(parts) >= 2 and parts[1].isdigit() and parts[0] not in {"s", "share"}:
         return parts[0], int(parts[1])
     return None
@@ -40,7 +40,7 @@ async def _resolve_and_check(client, reference):
     """Resolve a channel reference and ensure this bot account can read it."""
     channel_ref, message_id = reference
     if isinstance(channel_ref, int):
-        entity = await client.get_entity(PeerChannel(abs(channel_ref)))
+        raw_channel_id = int(str(abs(channel_ref))[3:]) if str(abs(channel_ref)).startswith("100") else abs(channel_ref)\n        entity = await client.get_entity(PeerChannel(raw_channel_id))
     else:
         entity = await client.get_entity(channel_ref)
 
@@ -56,7 +56,7 @@ def _serialize_message(message, batch_id, channel_id):
     file_id = None
     if message.media is not None:
         try:
-            file_id = utils.pack_bot_file_id(message.media)
+            file_id = utils.pack_bot_file_id(message.photo or message.document)
         except (TypeError, ValueError):
             file_id = None
 
