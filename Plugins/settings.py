@@ -160,8 +160,11 @@ def register(client):
                     raise ValueError("Owner ko admin banane ki zaroorat nahi.")
                 await add_admin(target_id)
                 SESSIONS.pop(user.id, None)
-                await client.edit_message(session["chat_id"], session["message_id"], "✅ Admin added.")
-                await admins(type("EditEvent", (), {"edit": lambda self, *a, **kw: client.edit_message(session["chat_id"], session["message_id"], *a, **kw)})())
+                items = await list_admins()
+                body = "Admins\n\n" + ("\n".join("{} — {}".format(x["user_id"], x.get("first_name") or x.get("username") or "User") for x in items) or "No admins.")
+                await client.edit_message(session["chat_id"], session["message_id"], "✅ Admin added.\n\n" + body,
+                    buttons=[[Button.inline("Add", b"st:adminadd"), Button.inline("Remove", b"st:adminremove")],
+                             [Button.inline("Back", b"st:home")]])
             elif step == "remove_admin":
                 if not value.isdigit():
                     raise ValueError("Numeric user ID bhejo.")
@@ -170,7 +173,11 @@ def register(client):
                     raise ValueError("Owner ko remove nahi kar sakte.")
                 await remove_admin(target_id)
                 SESSIONS.pop(user.id, None)
-                await client.edit_message(session["chat_id"], session["message_id"], "✅ Admin removed.")
+                items = await list_admins()
+                body = "Admins\n\n" + ("\n".join("{} — {}".format(x["user_id"], x.get("first_name") or x.get("username") or "User") for x in items) or "No admins.")
+                await client.edit_message(session["chat_id"], session["message_id"], "✅ Admin removed.\n\n" + body,
+                    buttons=[[Button.inline("Add", b"st:adminadd"), Button.inline("Remove", b"st:adminremove")],
+                             [Button.inline("Back", b"st:home")]])
             elif step == "auto":
                 seconds = int(value)
                 if seconds < 0 or seconds > 604800:
