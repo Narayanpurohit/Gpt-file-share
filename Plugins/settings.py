@@ -151,7 +151,7 @@ def register(client):
         user = await event.get_sender()
         session = SESSIONS.get(user.id)
         if not session or not await allowed(user.id):
-            raise events.Continue
+            return
         value = (event.raw_text or "").strip()
         if not value or value.startswith("/"):
             return
