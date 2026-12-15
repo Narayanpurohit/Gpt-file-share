@@ -56,7 +56,6 @@ def register(client):
             await event.respond("⚠️ Kisi message par reply karke /genlink bhejo.")
             return
 
-        sender = await event.get_sender()
         kind = _message_type(message)
         media_file = getattr(message, "file", None)
         file_id = None
