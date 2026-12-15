@@ -66,20 +66,31 @@ async def add_user(user):
 
 
 async def get_user(user_id: int):
-    """Return a user document, or None when the user does not exist."""
     _require_collection(users_collection, "users")
     return await users_collection.find_one({"user_id": user_id})
 
 
 async def save_link(document):
-    """Save a single-message or batch link document and return its Mongo ID."""
     _require_collection(links_collection, "links")
     result = await links_collection.insert_one(document)
     return result.inserted_id
 
 
+async def get_link_by_token(token: str):
+    """Find a saved share link by its public token2 value."""
+    _require_collection(links_collection, "links")
+    return await links_collection.find_one({"token2": token})
+
+
+async def get_batch_messages(batch_id):
+    """Return batch messages in their original ascending channel order."""
+    _require_collection(batch_messages_collection, "batch_messages")
+    cursor = batch_messages_collection.find({"batch_id": batch_id}).sort("message_id", 1)
+    async for document in cursor:
+        yield document
+
+
 async def save_batch_messages(documents, batch_size=500):
-    """Insert batch message documents in bounded chunks."""
     _require_collection(batch_messages_collection, "batch_messages")
     inserted = 0
     for offset in range(0, len(documents), batch_size):
@@ -91,7 +102,6 @@ async def save_batch_messages(documents, batch_size=500):
 
 
 async def close_db():
-    """Close the MongoDB client cleanly."""
     global mongo_client, database, users_collection
     global links_collection, batch_messages_collection
 
