@@ -4,9 +4,10 @@ import base64
 import logging
 
 from telethon import Button, events, utils
+from telethon.tl.types import PeerChannel
 
-from config import AUTO_DELETE, CUSTOM_CAPTION, PROTECT_CONTENT
-from db import add_user, get_link_by_token, get_batch_messages
+from config import PROTECT_CONTENT
+from db import add_user, get_link_by_token, get_batch_messages, get_settings
 
 logger = logging.getLogger(__name__)
 
@@ -22,13 +23,13 @@ def _human_size(value):
     return str(value)
 
 
-def _caption(content):
+def _caption(content, template):
     values = {
         "caption": content.get("caption") or "",
         "filename": content.get("file_name") or "",
         "file_size": _human_size(content.get("file_size")),
     }
-    template = CUSTOM_CAPTION or "{caption}"
+    template = template or "{caption}"
     for key, value in values.items():
         template = template.replace("{" + key + "}", str(value))
     return template.strip() or None
@@ -52,27 +53,20 @@ def _buttons(items):
     return [row] if row else None
 
 
-async def _send_saved_message(client, chat_id, content):
+async def _send_saved_message(client, chat_id, content, settings):
     kind = content.get("message_type", "text")
     buttons = _buttons(content.get("buttons"))
     common = {"noforwards": PROTECT_CONTENT}
-
     if kind == "text":
         text = content.get("text") or content.get("caption") or ""
-        return await client.send_message(
-            chat_id, text, buttons=buttons, link_preview=False, **common
-        )
-
+        return await client.send_message(chat_id, text, buttons=buttons, link_preview=False, **common)
     file_id = content.get("file_id")
     if not file_id:
         raise ValueError("Saved media has no reusable Telegram file_id")
     media = utils.unpack_bot_file_id(file_id)
     return await client.send_file(
-        chat_id,
-        media,
-        caption=_caption(content),
-        buttons=buttons,
-        **common,
+        chat_id, media, caption=_caption(content, settings.get("custom_caption", "{caption}")),
+        buttons=buttons, **common,
     )
 
 
@@ -84,17 +78,29 @@ async def _delete_later(client, chat_id, message_ids, seconds):
         logger.exception("Auto-delete failed for chat %s", chat_id)
 
 
-async def _deliver_link(event, client, token):
+async def _check_force_sub(client, user):
+    settings = await get_settings()
+    missing = []
+    for channel in settings.get("force_sub", []):
+        try:
+            entity = await client.get_entity(PeerChannel(int(channel["channel_id"])))
+            await client.get_permissions(entity, user)
+        except Exception:
+            link = "https://t.me/" + entity.username if "entity" in locals() and getattr(entity, "username", None) else None
+            missing.append((channel, link))
+    return missing
+
+
+async def _deliver_link(event, client, token, settings):
     link = await get_link_by_token(token)
     if not link:
         await event.respond("❌ Ye link invalid hai ya available nahi hai.")
         return
-
     sent = []
     failures = 0
     if link.get("type") == "single":
         try:
-            message = await _send_saved_message(client, event.chat_id, link.get("content") or {})
+            message = await _send_saved_message(client, event.chat_id, link.get("content") or {}, settings)
             sent.append(message.id)
         except Exception:
             logger.exception("Could not deliver single link token")
@@ -103,7 +109,7 @@ async def _deliver_link(event, client, token):
     elif link.get("type") == "batch":
         async for item in get_batch_messages(link["_id"]):
             try:
-                message = await _send_saved_message(client, event.chat_id, item)
+                message = await _send_saved_message(client, event.chat_id, item, settings)
                 sent.append(message.id)
             except Exception:
                 failures += 1
@@ -114,31 +120,34 @@ async def _deliver_link(event, client, token):
     else:
         await event.respond("❌ Is link ka type supported nahi hai.")
         return
-
     if failures:
         await event.respond(f"⚠️ {failures} batch message(s) deliver nahi ho sake.")
-
-    if AUTO_DELETE > 0 and sent:
-        notice = await event.respond(
-            f"⏳ Ye messages {AUTO_DELETE} seconds ke baad automatically delete ho jayenge."
-        )
+    auto_delete = int(settings.get("auto_delete", 0) or 0)
+    if auto_delete > 0 and sent:
+        notice = await event.respond(f"⏳ Ye messages {auto_delete} seconds ke baad automatically delete ho jayenge.")
         sent.append(notice.id)
-        asyncio.create_task(_delete_later(client, event.chat_id, sent, AUTO_DELETE))
+        asyncio.create_task(_delete_later(client, event.chat_id, sent, auto_delete))
 
 
 def register(client):
-    """Register /start with optional deep-link token."""
     @client.on(events.NewMessage(pattern=r"^/start(?:@\w+)?(?:\s+([A-Za-z0-9_-]+))?$"))
     async def start_handler(event):
         if not event.is_private:
             return
         user = await event.get_sender()
         await add_user(user)
+        missing = await _check_force_sub(client, user)
+        if missing:
+            buttons = []
+            for channel, link in missing:
+                if link:
+                    buttons.append([Button.url("Join " + channel.get("title", "Channel"), link)])
+            await event.respond("🔒 Link access ke liye pehle required channels join karo, phir /start dobara bhejo.", buttons=buttons or None)
+            return
         token = event.pattern_match.group(1)
         if token:
-            await _deliver_link(event, client, token)
+            await _deliver_link(event, client, token, await get_settings())
             return
-
         first_name = user.first_name or "there"
         await event.respond(
             f"👋 Hello {first_name}!\n\n"
