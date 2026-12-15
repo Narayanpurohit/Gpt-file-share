@@ -87,17 +87,17 @@ async def _check_force_sub(client, user_id):
     for channel in settings.get("force_sub", []):
         channel_id = int(channel["channel_id"])
         mode = channel.get("mode", "force_sub")
-        if mode == "request_to_join":
-            # Submitting the request is enough; approval is intentionally not required.
-            if channel_id in requested_channels:
-                continue
-        else:
-            try:
-                entity = await client.get_entity(PeerChannel(channel_id))
-                await client.get_permissions(entity, user_id)
-                continue
-            except Exception:
-                logger.info("User %s has not joined force-sub channel %s", user_id, channel_id)
+        # Both modes first accept users who are already channel members.
+        # For Request-to-Join, a submitted (possibly pending) request is also enough.
+        try:
+            entity = await client.get_entity(PeerChannel(channel_id))
+            await client.get_permissions(entity, user_id)
+            continue
+        except Exception:
+            logger.info("User %s is not a member of force-sub channel %s", user_id, channel_id)
+
+        if mode == "request_to_join" and channel_id in requested_channels:
+            continue
 
         link = channel.get("invite_link")
         if not link:
