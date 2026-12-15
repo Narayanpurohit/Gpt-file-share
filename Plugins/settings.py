@@ -151,7 +151,7 @@ def register(client):
         user = await event.get_sender()
         session = SESSIONS.get(user.id)
         if not session or not await allowed(user.id):
-            return
+            raise events.Continue
         value = (event.raw_text or "").strip()
         if not value or value.startswith("/"):
             return
@@ -223,4 +223,4 @@ def register(client):
         except Exception as exc:
             await event.respond("❌ {}".format(exc))
 
-    client.add_event_handler(input_handler, events.NewMessage(incoming=True), group=1)
+    client.add_event_handler(input_handler, events.NewMessage(incoming=True))
