@@ -145,7 +145,6 @@ def register(client):
             await event.edit("✅ Channel added.\nName: {}\nID: {}\nMode: {}".format(session["title"], cid, mode),
                 buttons=[[Button.inline("Channel list", b"st:fs"), Button.inline("Settings", b"st:home")]])
 
-    @client.on(events.NewMessage(incoming=True), group=1)
     async def input_handler(event):
         if not event.is_private:
             return
@@ -223,3 +222,5 @@ def register(client):
                     buttons=[[Button.inline("Back to Settings", b"st:home")]])
         except Exception as exc:
             await event.respond("❌ {}".format(exc))
+
+    client.add_event_handler(input_handler, events.NewMessage(incoming=True), group=1)
