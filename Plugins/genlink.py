@@ -62,7 +62,7 @@ def register(client):
         file_id = None
         if message.media is not None:
             try:
-                file_id = utils.pack_bot_file_id(message.media)
+                file_id = utils.pack_bot_file_id(message.photo or message.document)
             except (TypeError, ValueError):
                 file_id = None
 
