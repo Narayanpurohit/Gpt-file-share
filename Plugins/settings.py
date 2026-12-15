@@ -105,7 +105,8 @@ def register(client):
                 invite = await client(ExportChatInviteRequest(peer=entity, request_needed=(mode == "request_to_join")))
                 invite_link = invite.link
             except Exception:
-                pass
+                if mode == "request_to_join" or not invite_link:
+                    return await event.answer("Bot ko invite link create karne ke liye channel admin rights chahiye.", alert=True)
             await add_force_sub(int(cid), current.get("title", str(cid)), mode, invite_link)
             await channel_detail(event, cid)
         elif data.startswith("st:del:"):
@@ -137,7 +138,8 @@ def register(client):
                 invite = await client(ExportChatInviteRequest(peer=entity, request_needed=(mode == "request_to_join")))
                 invite_link = invite.link
             except Exception:
-                pass
+                if mode == "request_to_join" or not invite_link:
+                    return await event.answer("Bot ko invite link create karne ke liye channel admin rights chahiye.", alert=True)
             await add_force_sub(int(cid), session["title"], mode, invite_link)
             SESSIONS.pop(user.id, None)
             await event.edit("✅ Channel added.\nName: {}\nID: {}\nMode: {}".format(session["title"], cid, mode),
