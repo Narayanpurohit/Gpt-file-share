@@ -1,6 +1,8 @@
 """Interactive owner/admin settings panel."""
 import re
 from telethon import Button, events
+from telethon.tl.types import PeerChannel
+from telethon.tl.functions.messages import ExportChatInviteRequest
 from config import OWNER_ID
 from db import get_user, get_settings, update_settings, add_admin, remove_admin, list_admins, add_force_sub, remove_force_sub, list_force_sub
 
@@ -119,7 +121,14 @@ def register(client):
             session = SESSIONS.get(user.id)
             if not session or session.get("step") != "channel_mode":
                 return await event.answer("Add channel flow expired.", alert=True)
-            await add_force_sub(int(cid), session["title"], mode)
+            entity = await client.get_entity(PeerChannel(int(cid)))
+            invite_link = "https://t.me/" + entity.username if getattr(entity, "username", None) else None
+            try:
+                invite = await client(ExportChatInviteRequest(peer=entity, request_needed=(mode == "request_to_join")))
+                invite_link = invite.link
+            except Exception:
+                pass
+            await add_force_sub(int(cid), session["title"], mode, invite_link)
             SESSIONS.pop(user.id, None)
             await event.edit("✅ Channel added.\nName: {}\nID: {}\nMode: {}".format(session["title"], cid, mode),
                 buttons=[[Button.inline("Channel list", b"st:fs"), Button.inline("Settings", b"st:home")]])
