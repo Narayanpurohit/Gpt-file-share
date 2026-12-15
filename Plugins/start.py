@@ -128,7 +128,7 @@ async def _deliver_link(event, client, token):
 
 def register(client):
     """Register /start with optional deep-link token."""
-    @client.on(events.NewMessage(pattern=r"^/start(?:\s+([A-Za-z0-9_-]+))?(?:@\w+)?$"))
+    @client.on(events.NewMessage(pattern=r"^/start(?:@\w+)?(?:\s+([A-Za-z0-9_-]+))?$"))
     async def start_handler(event):
         if not event.is_private:
             return
