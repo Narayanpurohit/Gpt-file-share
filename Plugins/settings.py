@@ -142,8 +142,7 @@ def register(client):
                     return await event.answer("Bot ko invite link create karne ke liye channel admin rights chahiye.", alert=True)
             await add_force_sub(int(cid), session["title"], mode, invite_link)
             SESSIONS.pop(user.id, None)
-            await event.edit("✅ Channel added.\nName: {}\nID: {}\nMode: {}".format(session["title"], cid, mode),
-                buttons=[[Button.inline("Channel list", b"st:fs"), Button.inline("Settings", b"st:home")]])
+            await channels(event)
 
     async def input_handler(event):
         if not event.is_private:
