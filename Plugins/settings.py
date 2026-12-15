@@ -96,7 +96,17 @@ def register(client):
                 [Button.inline("Back", ("st:ch:" + cid).encode())]])
         elif data.startswith("st:setmode:"):
             _, _, mode, cid = data.split(":", 3)
-            await update_settings({"force_sub.$[ch].mode": mode}, array_filters=[{"ch.channel_id": int(cid)}])
+            current = next((x for x in await list_force_sub() if int(x["channel_id"]) == int(cid)), None)
+            if not current:
+                return await channels(event)
+            entity = await client.get_entity(PeerChannel(int(cid)))
+            invite_link = "https://t.me/" + entity.username if getattr(entity, "username", None) else None
+            try:
+                invite = await client(ExportChatInviteRequest(peer=entity, request_needed=(mode == "request_to_join")))
+                invite_link = invite.link
+            except Exception:
+                pass
+            await add_force_sub(int(cid), current.get("title", str(cid)), mode, invite_link)
             await channel_detail(event, cid)
         elif data.startswith("st:del:"):
             await remove_force_sub(int(data.split(":")[2]))
@@ -147,7 +157,12 @@ def register(client):
         try:
             step = session["step"]
             if step == "channel":
-                entity = await client.get_entity(value)
+                if value.lstrip("-").isdigit():
+                    raw_id = int(value)
+                    raw_id = int(str(abs(raw_id))[3:]) if str(abs(raw_id)).startswith("100") else abs(raw_id)
+                    entity = await client.get_entity(PeerChannel(raw_id))
+                else:
+                    entity = await client.get_entity(value)
                 await client.get_permissions(entity, await client.get_me())
                 cid = int(entity.id)
                 title = getattr(entity, "title", None) or getattr(entity, "username", None) or str(cid)
