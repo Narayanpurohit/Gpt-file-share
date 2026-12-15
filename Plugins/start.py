@@ -82,11 +82,12 @@ async def _check_force_sub(client, user):
     settings = await get_settings()
     missing = []
     for channel in settings.get("force_sub", []):
+        entity = None
         try:
             entity = await client.get_entity(PeerChannel(int(channel["channel_id"])))
             await client.get_permissions(entity, user)
         except Exception:
-            link = "https://t.me/" + entity.username if "entity" in locals() and getattr(entity, "username", None) else None
+            link = "https://t.me/" + entity.username if entity and getattr(entity, "username", None) else None
             missing.append((channel, link))
     return missing
 
