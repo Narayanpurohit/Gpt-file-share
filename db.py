@@ -1,41 +1,40 @@
-"""MongoDB helpers for users, generated links, and batches."""
+"""MongoDB helpers for users, generated links, batches, and runtime settings."""
 from datetime import datetime, timezone
 
 from motor.motor_asyncio import AsyncIOMotorClient
 
-from config import DB_NAME, MONGO_URI
+from config import AUTO_DELETE, CUSTOM_CAPTION, DB_NAME, MONGO_URI
 
 mongo_client = None
 database = None
 users_collection = None
 links_collection = None
 batch_messages_collection = None
+settings_collection = None
 
 
 async def connect_db():
-    """Connect to MongoDB and create the indexes used by the bot."""
     global mongo_client, database, users_collection
-    global links_collection, batch_messages_collection
-
+    global links_collection, batch_messages_collection, settings_collection
     if not MONGO_URI:
         raise RuntimeError("MONGO_URI is not configured.")
-
     mongo_client = AsyncIOMotorClient(MONGO_URI)
     database = mongo_client[DB_NAME]
     users_collection = database["users"]
     links_collection = database["links"]
     batch_messages_collection = database["batch_messages"]
-
+    settings_collection = database["settings"]
     await mongo_client.admin.command("ping")
     await users_collection.create_index("user_id", unique=True)
     await links_collection.create_index("token1", unique=True)
     await links_collection.create_index("token2", unique=True)
     await links_collection.create_index([("user_id", 1), ("created_at", -1)])
-    await batch_messages_collection.create_index(
-        [("batch_id", 1), ("message_id", 1)], unique=True
-    )
-    await batch_messages_collection.create_index(
-        [("channel_id", 1), ("message_id", 1)]
+    await batch_messages_collection.create_index([("batch_id", 1), ("message_id", 1)], unique=True)
+    await batch_messages_collection.create_index([("channel_id", 1), ("message_id", 1)])
+    await settings_collection.update_one(
+        {"_id": "global"},
+        {"$setOnInsert": {"auto_delete": AUTO_DELETE, "custom_caption": CUSTOM_CAPTION, "force_sub": []}},
+        upsert=True,
     )
     return database
 
@@ -46,20 +45,13 @@ def _require_collection(collection, name):
 
 
 async def add_user(user):
-    """Insert a new user once, or refresh profile details for an existing user."""
     _require_collection(users_collection, "users")
     now = datetime.now(timezone.utc)
     result = await users_collection.update_one(
         {"user_id": user.id},
-        {
-            "$set": {
-                "first_name": user.first_name or "",
-                "last_name": user.last_name or "",
-                "username": user.username,
-                "last_seen": now,
-            },
-            "$setOnInsert": {"user_id": user.id, "created_at": now},
-        },
+        {"$set": {"first_name": user.first_name or "", "last_name": user.last_name or "",
+                  "username": user.username, "last_seen": now},
+         "$setOnInsert": {"user_id": user.id, "created_at": now}},
         upsert=True,
     )
     return result.upserted_id is not None
@@ -77,13 +69,11 @@ async def save_link(document):
 
 
 async def get_link_by_token(token: str):
-    """Find a saved share link by its public token2 value."""
     _require_collection(links_collection, "links")
     return await links_collection.find_one({"token2": token})
 
 
 async def get_batch_messages(batch_id):
-    """Return batch messages in their original ascending channel order."""
     _require_collection(batch_messages_collection, "batch_messages")
     cursor = batch_messages_collection.find({"batch_id": batch_id}).sort("message_id", 1)
     async for document in cursor:
@@ -101,15 +91,63 @@ async def save_batch_messages(documents, batch_size=500):
     return inserted
 
 
+async def get_settings():
+    _require_collection(settings_collection, "settings")
+    return await settings_collection.find_one({"_id": "global"}) or {
+        "_id": "global", "auto_delete": AUTO_DELETE, "custom_caption": CUSTOM_CAPTION, "force_sub": []
+    }
+
+
+async def update_settings(values, array_filters=None):
+    _require_collection(settings_collection, "settings")
+    kwargs = {"array_filters": array_filters} if array_filters else {}
+    await settings_collection.update_one({"_id": "global"}, {"$set": values}, upsert=True, **kwargs)
+    return await get_settings()
+
+
+async def list_force_sub():
+    settings = await get_settings()
+    return settings.get("force_sub", [])
+
+
+async def add_force_sub(channel_id, title, mode):
+    _require_collection(settings_collection, "settings")
+    await settings_collection.update_one(
+        {"_id": "global"},
+        {"$addToSet": {"force_sub": {"channel_id": int(channel_id), "title": title, "mode": mode}}},
+        upsert=True,
+    )
+
+
+async def remove_force_sub(channel_id):
+    _require_collection(settings_collection, "settings")
+    await settings_collection.update_one({"_id": "global"}, {"$pull": {"force_sub": {"channel_id": int(channel_id)}}})
+
+
+async def list_admins():
+    _require_collection(users_collection, "users")
+    cursor = users_collection.find({"role": "admin"}).sort("user_id", 1)
+    return [item async for item in cursor]
+
+
+async def add_admin(user_id):
+    _require_collection(users_collection, "users")
+    await users_collection.update_one({"user_id": int(user_id)}, {"$set": {"role": "admin"}})
+
+
+async def remove_admin(user_id):
+    _require_collection(users_collection, "users")
+    await users_collection.update_one({"user_id": int(user_id)}, {"$unset": {"role": ""}})
+
+
 async def close_db():
     global mongo_client, database, users_collection
-    global links_collection, batch_messages_collection
-
+    global links_collection, batch_messages_collection, settings_collection
     if mongo_client is not None:
         mongo_client.close()
-
     mongo_client = None
     database = None
     users_collection = None
     links_collection = None
     batch_messages_collection = None
+    settings_collection = None
