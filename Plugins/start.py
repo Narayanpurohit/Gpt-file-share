@@ -1,27 +1,147 @@
-"""Handler for the /start command."""
-from telethon import events
+"""Handle normal /start greetings and generated deep-link delivery."""
+import asyncio
+import base64
+import logging
 
-from db import add_user
+from telethon import Button, events, utils
+
+from config import AUTO_DELETE, CUSTOM_CAPTION, PROTECT_CONTENT
+from db import add_user, get_link_by_token, get_batch_messages
+
+logger = logging.getLogger(__name__)
+
+
+def _human_size(value):
+    if value is None:
+        return ""
+    size = float(value)
+    for unit in ("B", "KB", "MB", "GB", "TB"):
+        if size < 1024 or unit == "TB":
+            return f"{size:.0f} {unit}" if unit == "B" else f"{size:.1f} {unit}"
+        size /= 1024
+    return str(value)
+
+
+def _caption(content):
+    values = {
+        "caption": content.get("caption") or "",
+        "filename": content.get("file_name") or "",
+        "file_size": _human_size(content.get("file_size")),
+    }
+    template = CUSTOM_CAPTION or "{caption}"
+    for key, value in values.items():
+        template = template.replace("{" + key + "}", str(value))
+    return template.strip() or None
+
+
+def _buttons(items):
+    if not items:
+        return None
+    row = []
+    for item in items:
+        label = item.get("name") or "Open"
+        url = item.get("url")
+        data = item.get("data")
+        if url:
+            row.append(Button.url(label, url))
+        elif data:
+            try:
+                row.append(Button.inline(label, base64.b64decode(data)))
+            except Exception:
+                logger.warning("Skipping an invalid saved callback button")
+    return [row] if row else None
+
+
+async def _send_saved_message(client, chat_id, content):
+    kind = content.get("message_type", "text")
+    buttons = _buttons(content.get("buttons"))
+    common = {"noforwards": PROTECT_CONTENT}
+
+    if kind == "text":
+        text = content.get("text") or content.get("caption") or ""
+        return await client.send_message(
+            chat_id, text, buttons=buttons, link_preview=False, **common
+        )
+
+    file_id = content.get("file_id")
+    if not file_id:
+        raise ValueError("Saved media has no reusable Telegram file_id")
+    media = utils.unpack_bot_file_id(file_id)
+    return await client.send_file(
+        chat_id,
+        media,
+        caption=_caption(content),
+        buttons=buttons,
+        **common,
+    )
+
+
+async def _delete_later(client, chat_id, message_ids, seconds):
+    await asyncio.sleep(seconds)
+    try:
+        await client.delete_messages(chat_id, message_ids)
+    except Exception:
+        logger.exception("Auto-delete failed for chat %s", chat_id)
+
+
+async def _deliver_link(event, client, token):
+    link = await get_link_by_token(token)
+    if not link:
+        await event.respond("❌ Ye link invalid hai ya available nahi hai.")
+        return
+
+    sent = []
+    failures = 0
+    if link.get("type") == "single":
+        try:
+            message = await _send_saved_message(client, event.chat_id, link.get("content") or {})
+            sent.append(message.id)
+        except Exception:
+            logger.exception("Could not deliver single link token")
+            await event.respond("❌ Saved message deliver nahi ho saka. File ID invalid ya unavailable ho sakti hai.")
+            return
+    elif link.get("type") == "batch":
+        async for item in get_batch_messages(link["_id"]):
+            try:
+                message = await _send_saved_message(client, event.chat_id, item)
+                sent.append(message.id)
+            except Exception:
+                failures += 1
+                logger.exception("Could not deliver batch message %s", item.get("message_id"))
+        if not sent:
+            await event.respond("❌ Batch mein koi message deliver nahi ho saka.")
+            return
+    else:
+        await event.respond("❌ Is link ka type supported nahi hai.")
+        return
+
+    if failures:
+        await event.respond(f"⚠️ {failures} batch message(s) deliver nahi ho sake.")
+
+    if AUTO_DELETE > 0 and sent:
+        notice = await event.respond(
+            f"⏳ Ye messages {AUTO_DELETE} seconds ke baad automatically delete ho jayenge."
+        )
+        sent.append(notice.id)
+        asyncio.create_task(_delete_later(client, event.chat_id, sent, AUTO_DELETE))
 
 
 def register(client):
-    """Register the /start command handler on the Telegram client."""
-
-    @client.on(events.NewMessage(pattern=r"^/start(?:\s|$)"))
+    """Register /start with optional deep-link token."""
+    @client.on(events.NewMessage(pattern=r"^/start(?:@\w+)?(?:\s+([A-Za-z0-9_-]+))?$"))
     async def start_handler(event):
+        if not event.is_private:
+            return
         user = await event.get_sender()
-        is_new_user = await add_user(user)
+        await add_user(user)
+        token = event.pattern_match.group(1)
+        if token:
+            await _deliver_link(event, client, token)
+            return
 
         first_name = user.first_name or "there"
-        if is_new_user:
-            message = (
-                f"👋 Welcome to GPT File Share, {first_name}!\n\n"
-                "I'm glad you're here. Send /start anytime to see this greeting."
-            )
-        else:
-            message = (
-                f"👋 Hello again, {first_name}!\n"
-                "Welcome back to GPT File Share."
-            )
-
-        await event.respond(message)
+        await event.respond(
+            f"👋 Hello {first_name}!\n\n"
+            "Send /genlink as a reply to a message to create a share link, "
+            "or use /batch to share a channel message range."
+        )

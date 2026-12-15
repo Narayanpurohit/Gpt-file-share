@@ -7,6 +7,8 @@ from telethon import TelegramClient
 from config import API_HASH, API_ID, BOT_TOKEN, validate_config
 from db import close_db, connect_db
 from Plugins.start import register as register_start
+from Plugins.genlink import register as register_genlink
+from Plugins.batch import register as register_batch
 
 
 logging.basicConfig(
@@ -22,6 +24,8 @@ async def main():
 
     client = TelegramClient("gpt_file_share_bot", API_ID, API_HASH)
     register_start(client)
+    register_genlink(client)
+    register_batch(client)
 
     try:
         await client.start(bot_token=BOT_TOKEN)
