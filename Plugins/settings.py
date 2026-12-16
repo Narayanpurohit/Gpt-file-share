@@ -1,5 +1,10 @@
 """Interactive owner/admin settings panel."""
 import re
+import asyncio
+import json
+import urllib.parse
+import urllib.request
+from urllib.error import URLError, HTTPError
 from telethon import Button, events
 from telethon.tl.types import PeerChannel
 from telethon.tl.functions.messages import ExportChatInviteRequest
@@ -7,6 +12,43 @@ from config import OWNER_ID
 from db import get_user, get_settings, update_settings, add_admin, remove_admin, list_admins, add_force_sub, remove_force_sub, list_force_sub
 
 SESSIONS = {}
+
+SMALL_CAPS = str.maketrans("abcdefghijklmnopqrstuvwxyz", "ᴀʙᴄᴅᴇꜰɢʜɪᴊᴋʟᴍɴᴏᴘǫʀsᴛᴜᴠᴡxʏᴢ")
+def sc(value):
+    return str(value).lower().translate(SMALL_CAPS)
+
+
+def _shortener_request(domain, api_key, destination):
+    host = domain.strip().rstrip("/")
+    if not host.startswith(("https://", "http://")):
+        host = "https://" + host
+    parsed = urllib.parse.urlparse(host)
+    if not parsed.netloc or parsed.scheme not in ("http", "https"):
+        raise ValueError("Please send a valid shortener domain.")
+    endpoint = host + ("/api/" if not parsed.path or parsed.path == "/" else parsed.path.rstrip("/") + "/")
+    query = urllib.parse.urlencode({"api": api_key, "url": destination})
+    request = urllib.request.Request(endpoint + "?" + query, headers={"User-Agent": "GPTFileShare/1.0"})
+    with urllib.request.urlopen(request, timeout=15) as response:
+        raw = response.read(65536).decode("utf-8", "replace").strip()
+    try:
+        payload = json.loads(raw)
+        if str(payload.get("status", "success")).lower() != "success":
+            errors = payload.get("errors") or [payload.get("message") or "Shortener rejected the test URL."]
+            raise ValueError("; ".join(map(str, errors)))
+        result = payload.get("shortenedUrl") or payload.get("shortened_url") or payload.get("url")
+    except json.JSONDecodeError:
+        result = raw
+    if not result:
+        raise ValueError("Shortener response did not contain a shortened URL.")
+    result = str(result).strip()
+    if urllib.parse.urlparse(result).scheme not in ("http", "https"):
+        raise ValueError("Shortener returned an invalid URL.")
+    return result
+
+
+async def shorten_url(domain, api_key, destination):
+    return await asyncio.to_thread(_shortener_request, domain, api_key, destination)
+
 
 async def allowed(uid):
     if uid == OWNER_ID:
@@ -16,11 +58,14 @@ async def allowed(uid):
 
 async def main(event):
     s = await get_settings()
-    await event.edit("⚙️ Bot Settings\n\nAuto Delete: {} seconds\nCustom Caption: {}\nForce Sub Channels: {}".format(
-        s.get("auto_delete", 0), s.get("custom_caption", "{caption}"), len(s.get("force_sub", []))),
+    body = ("⚙️ " + sc("Bot Settings") + "\n\n" + sc("Auto Delete") + ": {} " + sc("seconds") +
+            "\n" + sc("Custom Caption") + ": {}\n" + sc("Force Sub Channels") + ": {}").format(
+                s.get("auto_delete", 0), s.get("custom_caption", "{caption}"), len(s.get("force_sub", [])))
+    await event.edit(body,
         buttons=[
-            [Button.inline("Force Sub", b"st:fs"), Button.inline("Admins", b"st:admins")],
-            [Button.inline("Auto Delete", b"st:auto"), Button.inline("Caption", b"st:caption")]])
+            [Button.inline(sc("Force Sub"), b"st:fs"), Button.inline(sc("Admins"), b"st:admins")],
+            [Button.inline(sc("Auto Delete"), b"st:auto"), Button.inline(sc("Caption"), b"st:caption")],
+            [Button.inline(sc("Token Verification"), b"st:verify")]])
 
 async def channels(event):
     items = await list_force_sub()
@@ -57,6 +102,69 @@ async def admins(event):
 def _save_prompt(user_id, event, step):
     SESSIONS[user_id] = {"step": step, "chat_id": event.chat_id, "message_id": event.message_id}
 
+async def token_verification_menu(event):
+    settings = await get_settings()
+    state = bool(settings.get("token_verification", False))
+    body = (sc("Token Verification Settings") + "\n\n" + sc("Status") + ": " + sc("ON" if state else "OFF") +
+            "\n" + sc("Verify Time") + ": {} " + sc("seconds") +
+            "\n" + sc("Min Verify Time") + ": {} " + sc("seconds") +
+            "\n" + sc("Max Verify Time") + ": {} " + sc("seconds")).format(
+                settings.get("verify_time", 86400), settings.get("min_verify_time", 5), settings.get("max_verify_time", 3600))
+    await event.edit(body,
+        buttons=[
+            [Button.inline(sc("Shortner"), b"st:shortner"), Button.inline(sc("Tutorial"), b"st:tutorial")],
+            [Button.inline(sc("Verify Time"), b"st:verifytime"), Button.inline(sc("Min Verify Time"), b"st:minverify")],
+            [Button.inline(sc("Max Verify Time"), b"st:maxverify")],
+            [Button.inline(sc("OFF" if state else "ON"), b"st:toggleverify")],
+            [Button.inline(sc("Back"), b"st:home")]])
+
+
+async def shortner_menu(event, notice=None):
+    settings = await get_settings()
+    item = settings.get("shortner") or {}
+    body = (sc("Shortner Settings") + "\n\n" + sc("Domain") + ": {}\n" + sc("API") + ": {}").format(
+        item.get("domain") or sc("Not set"), item.get("api") or sc("Not set"))
+    if notice:
+        body = notice + "\n\n" + body
+    await event.edit(body, buttons=[
+        [Button.inline(sc("Set Shortner"), b"st:setshortner"), Button.inline(sc("Delete Shortner"), b"st:delshortner")],
+        [Button.inline(sc("Back"), b"st:verify")]])
+
+
+async def tutorial_menu(event, notice=None):
+    settings = await get_settings()
+    body = sc("Tutorial Settings") + "\n\n" + sc("Tutorial URL") + ": " + (settings.get("tutorial_url") or sc("Not set"))
+    if notice:
+        body = notice + "\n\n" + body
+    await event.edit(body, buttons=[
+        [Button.inline(sc("Set Tutorial"), b"st:settutorial"), Button.inline(sc("Delete Tutorial"), b"st:deltutorial")],
+        [Button.inline(sc("Back"), b"st:verify")]])
+
+
+async def verifytime_menu(event):
+    settings = await get_settings()
+    await event.edit((sc("Verification Timing") + "\n\n" + sc("Verify Time") + ": {} " + sc("seconds")).format(settings.get("verify_time", 86400)),
+        buttons=[[Button.inline(sc("Set Time"), b"st:setverifytime")], [Button.inline(sc("Back"), b"st:verify")]])
+
+
+async def shortner_menu_proxy(client, session, notice=None):
+    from types import SimpleNamespace
+    event = SimpleNamespace(edit=lambda *a, **k: client.edit_message(session["chat_id"], session["message_id"], *a, **k))
+    await shortner_menu(event, notice)
+
+
+async def tutorial_menu_proxy(client, session, notice=None):
+    from types import SimpleNamespace
+    event = SimpleNamespace(edit=lambda *a, **k: client.edit_message(session["chat_id"], session["message_id"], *a, **k))
+    await tutorial_menu(event, notice)
+
+
+async def verify_menu_proxy(client, session):
+    from types import SimpleNamespace
+    event = SimpleNamespace(edit=lambda *a, **k: client.edit_message(session["chat_id"], session["message_id"], *a, **k))
+    await token_verification_menu(event)
+
+
 def register(client):
     @client.on(events.NewMessage(pattern=r"^/settings(?:@\w+)?(?:\s|$)"))
     async def command(event):
@@ -66,11 +174,14 @@ def register(client):
         if not await allowed(user.id):
             return await event.respond("❌ Ye command sirf owner aur registered admins ke liye hai.")
         settings = await get_settings()
-        await event.respond("⚙️ Bot Settings\n\nAuto Delete: {} seconds\nCustom Caption: {}\nForce Sub Channels: {}".format(
-            settings.get("auto_delete", 0), settings.get("custom_caption", "{caption}"), len(settings.get("force_sub", []))),
+        body = ("⚙️ " + sc("Bot Settings") + "\n\n" + sc("Auto Delete") + ": {} " + sc("seconds") +
+                "\n" + sc("Custom Caption") + ": {}\n" + sc("Force Sub Channels") + ": {}").format(
+                    settings.get("auto_delete", 0), settings.get("custom_caption", "{caption}"), len(settings.get("force_sub", [])))
+        await event.respond(body,
             buttons=[
-                [Button.inline("Force Sub", b"st:fs"), Button.inline("Admins", b"st:admins")],
-                [Button.inline("Auto Delete", b"st:auto"), Button.inline("Caption", b"st:caption")]])
+                [Button.inline(sc("Force Sub"), b"st:fs"), Button.inline(sc("Admins"), b"st:admins")],
+                [Button.inline(sc("Auto Delete"), b"st:auto"), Button.inline(sc("Caption"), b"st:caption")],
+                [Button.inline(sc("Token Verification"), b"st:verify")]])
 
     @client.on(events.CallbackQuery(pattern=rb"^st:"))
     async def callback(event):
@@ -81,6 +192,39 @@ def register(client):
         if data == "st:home":
             SESSIONS.pop(user.id, None)
             await main(event)
+        elif data == "st:verify":
+            SESSIONS.pop(user.id, None)
+            await token_verification_menu(event)
+        elif data == "st:shortner":
+            SESSIONS.pop(user.id, None)
+            await shortner_menu(event)
+        elif data == "st:tutorial":
+            SESSIONS.pop(user.id, None)
+            await tutorial_menu(event)
+        elif data == "st:verifytime":
+            await verifytime_menu(event)
+        elif data in ("st:setshortner", "st:settutorial", "st:setverifytime", "st:minverify", "st:maxverify"):
+            steps = {"st:setshortner": "shortner_domain", "st:settutorial": "tutorial_url",
+                     "st:setverifytime": "verify_time", "st:minverify": "min_verify_time", "st:maxverify": "max_verify_time"}
+            prompts = {"shortner_domain": "sᴇɴᴅ ʏᴏᴜʀ sʜᴏʀᴛɴᴇʀ ᴅᴏᴍᴀɪɴ.", "tutorial_url": "sᴇɴᴅ ᴛʜᴇ ᴛᴜᴛᴏʀɪᴀʟ ᴜʀʟ.",
+                       "verify_time": "sᴇɴᴅ ᴠᴇʀɪғʏ ᴛɪᴍᴇ ɪɴ sᴇᴄᴏɴᴅs.", "min_verify_time": "sᴇɴᴅ ᴍɪɴɪᴍᴜᴍ ᴠᴇʀɪғʏ ᴛɪᴍᴇ ɪɴ sᴇᴄᴏɴᴅs.",
+                       "max_verify_time": "sᴇɴᴅ ᴍᴀxɪᴍᴜᴍ ᴠᴇʀɪғʏ ᴛɪᴍᴇ ɪɴ sᴇᴄᴏɴᴅs."}
+            step = steps[data]
+            _save_prompt(user.id, event, step)
+            await event.edit(prompts[step], buttons=[[Button.inline(sc("Cancel"), b"st:cancel")]])
+        elif data == "st:delshortner":
+            await update_settings({"shortner": None, "token_verification": False})
+            await shortner_menu(event, "✅ sʜᴏʀᴛɴᴇʀ ᴅᴇʟᴇᴛᴇᴅ.")
+        elif data == "st:deltutorial":
+            await update_settings({"tutorial_url": None})
+            await tutorial_menu(event, "✅ ᴛᴜᴛᴏʀɪᴀʟ ᴅᴇʟᴇᴛᴇᴅ.")
+        elif data == "st:toggleverify":
+            settings = await get_settings()
+            enabled = bool(settings.get("token_verification", False))
+            if not enabled and not (settings.get("shortner") or {}).get("domain") or (not enabled and not (settings.get("shortner") or {}).get("api")):
+                return await event.answer("Set a working shortner first.", alert=True)
+            await update_settings({"token_verification": not enabled})
+            await token_verification_menu(event)
         elif data == "st:fs":
             await channels(event)
         elif data.startswith("st:ch:"):
@@ -156,7 +300,40 @@ def register(client):
             return
         try:
             step = session["step"]
-            if step == "channel":
+            if step == "shortner_domain":
+                if len(value) > 255 or " " in value:
+                    raise ValueError("Send a valid domain name.")
+                session.update({"step": "shortner_api", "domain": value})
+                await client.edit_message(session["chat_id"], session["message_id"], "sᴇɴᴅ ʏᴏᴜʀ sʜᴏʀᴛɴᴇʀ ᴀᴘɪ ᴋᴇʏ.",
+                    buttons=[[Button.inline(sc("Cancel"), b"st:cancel")]])
+            elif step == "shortner_api":
+                domain = session["domain"]
+                bot = await client.get_me()
+                test_url = "https://t.me/{}?start=shortner_test".format(bot.username)
+                short_url = await shorten_url(domain, value, test_url)
+                await update_settings({"shortner": {"domain": domain, "api": value}})
+                SESSIONS.pop(user.id, None)
+                await shortner_menu_proxy(client, session, "✅ sʜᴏʀᴛɴᴇʀ ᴛᴇsᴛ sᴜᴄᴄᴇssғᴜʟ.\n" + short_url)
+            elif step == "tutorial_url":
+                parsed = urllib.parse.urlparse(value)
+                if parsed.scheme not in ("http", "https") or not parsed.netloc:
+                    raise ValueError("Send a valid http(s) tutorial URL.")
+                await update_settings({"tutorial_url": value})
+                SESSIONS.pop(user.id, None)
+                await tutorial_menu_proxy(client, session, "✅ ᴛᴜᴛᴏʀɪᴀʟ sᴀᴠᴇᴅ.")
+            elif step in ("verify_time", "min_verify_time", "max_verify_time"):
+                seconds = int(value)
+                if seconds < 1 or seconds > 2592000:
+                    raise ValueError("Enter a value between 1 and 2592000 seconds.")
+                settings = await get_settings()
+                minimum = seconds if step == "min_verify_time" else int(settings.get("min_verify_time", 5))
+                maximum = seconds if step == "max_verify_time" else int(settings.get("max_verify_time", 3600))
+                if minimum >= maximum:
+                    raise ValueError("Minimum verification time must be less than maximum time.")
+                await update_settings({step: seconds})
+                SESSIONS.pop(user.id, None)
+                await verify_menu_proxy(client, session)
+            elif step == "channel":
                 if value.lstrip("-").isdigit():
                     raw_id = int(value)
                     raw_id = int(str(abs(raw_id))[3:]) if str(abs(raw_id)).startswith("100") else abs(raw_id)
