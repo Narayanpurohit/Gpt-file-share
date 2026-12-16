@@ -2,12 +2,18 @@
 import asyncio
 import base64
 import logging
+import json
+import secrets
+import urllib.parse
+import urllib.request
+from datetime import datetime, timedelta, timezone
 
 from telethon import Button, events, utils
 from telethon.tl.types import PeerChannel
 
 from config import PROTECT_CONTENT
-from db import add_user, get_user, get_link_by_token, get_batch_messages, get_settings
+from db import (add_user, get_user, get_link_by_token, get_batch_messages, get_settings,
+                create_verification, get_verification, delete_verification, mark_verified)
 
 logger = logging.getLogger(__name__)
 
@@ -151,6 +157,85 @@ async def _deliver_link(event, client, token, settings):
         asyncio.create_task(_delete_later(client, event.chat_id, sent, auto_delete))
 
 
+
+def _shorten_verification_url(shortner, destination):
+    domain = str(shortner.get("domain", "")).strip().rstrip("/")
+    if not domain.startswith(("https://", "http://")):
+        domain = "https://" + domain
+    parsed = urllib.parse.urlparse(domain)
+    if not parsed.netloc or parsed.scheme not in ("http", "https"):
+        raise ValueError("Invalid shortener domain")
+    endpoint = domain + ("/api/" if not parsed.path or parsed.path == "/" else parsed.path.rstrip("/") + "/")
+    query = urllib.parse.urlencode({"api": shortner["api"], "url": destination})
+    request = urllib.request.Request(endpoint + "?" + query, headers={"User-Agent": "GPTFileShare/1.0"})
+    with urllib.request.urlopen(request, timeout=15) as response:
+        raw = response.read(65536).decode("utf-8", "replace").strip()
+    try:
+        payload = json.loads(raw)
+        if str(payload.get("status", "success")).lower() != "success":
+            errors = payload.get("errors") or [payload.get("message") or "Shortener API error"]
+            raise ValueError("; ".join(map(str, errors)))
+        result = payload.get("shortenedUrl") or payload.get("shortened_url") or payload.get("url")
+    except json.JSONDecodeError:
+        result = raw
+    if not result or urllib.parse.urlparse(str(result)).scheme not in ("https", "http"):
+        raise ValueError("Shortener returned an invalid URL")
+    return str(result)
+
+
+async def _verification_deeplink(event, client, verification_token):
+    record = await get_verification(verification_token)
+    if not record or int(record.get("user_id", 0)) != int(event.sender_id):
+        await event.respond("❌ ᴛʜɪs ᴠᴇʀɪғɪᴄᴀᴛɪᴏɴ ʟɪɴᴋ ɪs ɪɴᴠᴀʟɪᴅ ᴏʀ ʙᴇʟᴏɴɢs ᴛᴏ ᴀɴᴏᴛʜᴇʀ ᴜsᴇʀ.")
+        return
+    settings = await get_settings()
+    now = datetime.now(timezone.utc)
+    created = record["created_at"]
+    if created.tzinfo is None:
+        created = created.replace(tzinfo=timezone.utc)
+    elapsed = (now - created).total_seconds()
+    minimum = max(0, int(record.get("min_verify_time", settings.get("min_verify_time", 5))))
+    maximum = max(minimum + 1, int(record.get("max_verify_time", settings.get("max_verify_time", 3600))))
+    if elapsed < minimum:
+        await event.respond("⏳ ᴛʀʏ ɴᴏᴛ ᴛᴏ ʙʏᴘᴀss ᴠᴇʀɪғɪᴄᴀᴛɪᴏɴ. ᴘʟᴇᴀsᴇ ᴡᴀɪᴛ {} sᴇᴄᴏɴᴅs.".format(max(1, int(minimum - elapsed))))
+        return
+    if elapsed > maximum:
+        await event.respond("⌛ ᴛʜɪs ᴠᴇʀɪғɪᴄᴀᴛɪᴏɴ ʟɪɴᴋ ʜᴀs ᴇxᴘɪʀᴇᴅ. ᴏᴘᴇɴ ʏᴏᴜʀ ᴏʀɪɢɪɴᴀʟ sʜᴀʀᴇ ʟɪɴᴋ ᴛᴏ ɢᴇɴᴇʀᴀᴛᴇ ᴀ ɴᴇᴡ ᴏɴᴇ.")
+        return
+    verify_time = max(1, int(settings.get("verify_time", 86400)))
+    await mark_verified(event.sender_id, now + timedelta(seconds=verify_time))
+    await delete_verification(verification_token)
+    bot = await client.get_me()
+    original = record.get("content_token")
+    retry_url = "https://t.me/{}?start={}".format(bot.username, original)
+    await event.respond("✅ ᴠᴇʀɪғɪᴄᴀᴛɪᴏɴ sᴜᴄᴄᴇssғᴜʟ. ɴᴏᴡ ᴛᴀᴘ ᴛʀʏ ᴀɢᴀɪɴ ᴛᴏ ᴄᴏɴᴛɪɴᴜᴇ.",
+        buttons=[[Button.url("ᴛʀʏ ᴀɢᴀɪɴ", retry_url)]])
+
+
+async def _send_verification_prompt(event, client, user_id, content_token, settings):
+    shortner = settings.get("shortner") or {}
+    if not shortner.get("domain") or not shortner.get("api"):
+        await event.respond("⚠️ ᴠᴇʀɪғɪᴄᴀᴛɪᴏɴ ɪs ᴛᴇᴍᴘᴏʀᴀʀɪʟʏ ᴜɴᴀᴠᴀɪʟᴀʙʟᴇ. ᴘʟᴇᴀsᴇ ᴄᴏɴᴛᴀᴄᴛ ᴛʜᴇ ʙᴏᴛ ᴀᴅᴍɪɴ.")
+        return
+    bot = await client.get_me()
+    verification_token = secrets.token_urlsafe(18)
+    await create_verification(verification_token, user_id, content_token, datetime.now(timezone.utc),
+        settings.get("min_verify_time", 5), settings.get("max_verify_time", 3600))
+    long_url = "https://t.me/{}?start=verify_{}".format(bot.username, verification_token)
+    try:
+        short_url = await asyncio.to_thread(_shorten_verification_url, shortner, long_url)
+    except Exception:
+        logger.exception("Could not create verification short link")
+        await event.respond("⚠️ ᴄᴏᴜʟᴅ ɴᴏᴛ ɢᴇɴᴇʀᴀᴛᴇ ᴀ ᴠᴇʀɪғɪᴄᴀᴛɪᴏɴ ʟɪɴᴋ. ᴘʟᴇᴀsᴇ ᴛʀʏ ᴀɢᴀɪɴ ʟᴀᴛᴇʀ.")
+        return
+    buttons = [[Button.url("ᴠᴇʀɪғʏ", short_url)]]
+    if settings.get("tutorial_url"):
+        buttons[0].append(Button.url("ᴛᴜᴛᴏʀɪᴀʟ", settings["tutorial_url"]))
+    bot_link = "https://t.me/{}?start={}".format(bot.username, content_token)
+    buttons.append([Button.url("ᴛʀʏ ᴀɢᴀɪɴ", bot_link)])
+    await event.respond("🔐 ᴠᴇʀɪғɪᴄᴀᴛɪᴏɴ ʀᴇǫᴜɪʀᴇᴅ. ᴄᴏᴍᴘʟᴇᴛᴇ ᴛʜᴇ ᴠᴇʀɪғɪᴄᴀᴛɪᴏɴ ᴛᴏ ᴀᴄᴄᴇss ᴛʜɪs ғɪʟᴇ.", buttons=buttons)
+
+
 def register(client):
     @client.on(events.NewMessage(pattern=r"^/start(?:@\w+)?(?:\s+([A-Za-z0-9_-]+))?$"))
     async def start_handler(event):
@@ -159,6 +244,9 @@ def register(client):
         user = await event.get_sender()
         await add_user(user)
         token = event.pattern_match.group(1)
+        if token and token.startswith("verify_"):
+            await _verification_deeplink(event, client, token[len("verify_"):])
+            return
         if token == "fsub":
             token = None
         missing = await _check_force_sub(client, user.id)
@@ -185,7 +273,17 @@ def register(client):
             )
             return
         if token:
-            await _deliver_link(event, client, token, await get_settings())
+            settings = await get_settings()
+            if settings.get("token_verification", False):
+                user_data = await get_user(user.id) or {}
+                verified_until = user_data.get("verified_until")
+                now = datetime.now(timezone.utc)
+                if verified_until and verified_until.tzinfo is None:
+                    verified_until = verified_until.replace(tzinfo=timezone.utc)
+                if not verified_until or verified_until <= now:
+                    await _send_verification_prompt(event, client, user.id, token, settings)
+                    return
+            await _deliver_link(event, client, token, settings)
             return
         first_name = user.first_name or "there"
         await event.respond(
