@@ -112,9 +112,8 @@ async def token_verification_menu(event):
     await event.edit(body,
         buttons=[
             [Button.inline(sc("Shortner"), b"st:shortner"), Button.inline(sc("Tutorial"), b"st:tutorial")],
-            [Button.inline(sc("Verify Time"), b"st:verifytime"), Button.inline(sc("Min Verify Time"), b"st:minverify")],
-            [Button.inline(sc("Max Verify Time"), b"st:maxverify")],
-            [Button.inline(sc("OFF" if state else "ON"), b"st:toggleverify")],
+            [Button.inline(sc("Verify Time"), b"st:verifytime"), Button.inline(sc("OFF" if state else "ON"), b"st:toggleverify")],
+            [Button.inline(sc("Min Verify Time"), b"st:minverify"), Button.inline(sc("Max Verify Time"), b"st:maxverify")],
             [Button.inline(sc("Back"), b"st:home")]])
 
 
