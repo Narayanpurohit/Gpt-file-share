@@ -274,7 +274,8 @@ def register(client):
             return
         if token:
             settings = await get_settings()
-            if settings.get("token_verification", False):
+            link_record = await get_link_by_token(token)
+            if settings.get("token_verification", False) and not (link_record and link_record.get("skip_verification", False)):
                 user_data = await get_user(user.id) or {}
                 verified_until = user_data.get("verified_until")
                 now = datetime.now(timezone.utc)
@@ -288,6 +289,6 @@ def register(client):
         first_name = user.first_name or "there"
         await event.respond(
             f"👋 Hello {first_name}!\n\n"
-            "Send /genlink as a reply to a message to create a share link, "
+            "Reply to a message with /genlink or /genfreelink to create a share link, "
             "or use /batch to share a channel message range."
         )

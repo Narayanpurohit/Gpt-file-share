@@ -37,7 +37,7 @@ async def connect_db():
     await batch_messages_collection.create_index([("channel_id", 1), ("message_id", 1)])
     await settings_collection.update_one(
         {"_id": "global"},
-        {"$setOnInsert": {"auto_delete": AUTO_DELETE, "custom_caption": CUSTOM_CAPTION, "force_sub": []}},
+        {"$setOnInsert": {"auto_delete": AUTO_DELETE, "custom_caption": CUSTOM_CAPTION, "force_sub": [], "public_bot": True}},
         upsert=True,
     )
     return database
@@ -64,6 +64,12 @@ async def add_user(user):
 async def get_user(user_id: int):
     _require_collection(users_collection, "users")
     return await users_collection.find_one({"user_id": user_id})
+
+
+async def list_user_ids():
+    _require_collection(users_collection, "users")
+    cursor = users_collection.find({}, {"user_id": 1, "_id": 0})
+    return [int(item["user_id"]) async for item in cursor if item.get("user_id") is not None]
 
 
 async def add_requested_channel(user_id: int, channel_id: int):
@@ -131,7 +137,7 @@ async def mark_verified(user_id, verified_until):
 async def get_settings():
     _require_collection(settings_collection, "settings")
     return await settings_collection.find_one({"_id": "global"}) or {
-        "_id": "global", "auto_delete": AUTO_DELETE, "custom_caption": CUSTOM_CAPTION, "force_sub": [], "token_verification": False, "verify_time": 86400,
+        "_id": "global", "auto_delete": AUTO_DELETE, "custom_caption": CUSTOM_CAPTION, "force_sub": [], "public_bot": True, "token_verification": False, "verify_time": 86400,
         "min_verify_time": 5, "max_verify_time": 3600
     }
 

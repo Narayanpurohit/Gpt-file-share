@@ -8,7 +8,8 @@ from urllib.parse import urlparse
 from telethon import events, utils
 from telethon.tl.types import PeerChannel
 
-from config import is_command_user_allowed
+from config import OWNER_ID
+from db import get_settings
 from db import save_batch_messages, save_link
 
 # In-memory wizard state, keyed by Telegram user ID.
@@ -186,8 +187,9 @@ def register(client):
             await event.respond("❌ Please use /batch in the bot's private chat.")
             return
         user = await event.get_sender()
-        if not is_command_user_allowed(user.id):
-            await event.respond("❌ Ye command sirf bot owner use kar sakta hai.")
+        settings = await get_settings()
+        if not settings.get("public_bot", True) and user.id != OWNER_ID:
+            await event.respond("❌ This bot is currently private. Only the owner can use this command.")
             return
         _BATCH_SESSIONS[user.id] = {"step": "first"}
         await event.respond(

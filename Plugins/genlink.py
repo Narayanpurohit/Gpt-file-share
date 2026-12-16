@@ -5,8 +5,8 @@ from datetime import datetime, timezone
 
 from telethon import events, utils
 
-from config import is_command_user_allowed
-from db import save_link
+from config import OWNER_ID
+from db import save_link, get_settings
 
 
 def _message_type(message):
@@ -46,20 +46,21 @@ def _buttons(message):
 
 def register(client):
     """Register the /genlink command."""
-    @client.on(events.NewMessage(pattern=r"^/genlink(?:@\w+)?(?:\s|$)"))
+    @client.on(events.NewMessage(pattern=r"^/(?:genlink|genfreelink)(?:@\w+)?(?:\s|$)"))
     async def genlink_handler(event):
         if not event.is_private:
-            await event.respond("❌ Please use /genlink in the bot's private chat.")
+            await event.respond("❌ ᴘʟᴇᴀsᴇ ᴜsᴇ /genlink ɪɴ ᴛʜᴇ ʙᴏᴛ's ᴘʀɪᴠᴀᴛᴇ ᴄʜᴀᴛ.")
             return
 
         sender = await event.get_sender()
-        if not is_command_user_allowed(sender.id):
-            await event.respond("❌ Ye command sirf bot owner use kar sakta hai.")
+        settings = await get_settings()
+        if not settings.get("public_bot", True) and sender.id != OWNER_ID:
+            await event.respond("❌ ᴛʜɪs ʙᴏᴛ ɪs ᴘʀɪᴠᴀᴛᴇ. ᴏɴʟʏ ᴛʜᴇ ᴏᴡɴᴇʀ ᴄᴀɴ ᴜsᴇ ᴛʜɪs ᴄᴏᴍᴍᴀɴᴅ.")
             return
 
         message = await event.get_reply_message()
         if message is None:
-            await event.respond("⚠️ Kisi message par reply karke /genlink bhejo.")
+            await event.respond("⚠️ ʀᴇᴘʟʏ ᴛᴏ ᴀ ᴍᴇssᴀɢᴇ ᴡɪᴛʜ /genlink ᴏʀ /genfreelink.")
             return
 
         kind = _message_type(message)
@@ -82,8 +83,10 @@ def register(client):
         }
         token1 = secrets.token_urlsafe(18)
         token2 = secrets.token_urlsafe(18)
+        command = (event.raw_text or "").split(maxsplit=1)[0].split("@", 1)[0].lower()
         document = {
             "type": "single",
+            "skip_verification": command == "/genfreelink",
             "user_id": sender.id,
             "token1": token1,
             "token2": token2,
@@ -95,12 +98,10 @@ def register(client):
             await save_link(document)
             me = await client.get_me()
             if not me.username:
-                await event.respond("❌ Bot username available nahi hai, deep link generate nahi ho saka.")
+                await event.respond("❌ ʙᴏᴛ ᴜsᴇʀɴᴀᴍᴇ ɪs ᴜɴᴀᴠᴀɪʟᴀʙʟᴇ. ᴄᴏᴜʟᴅ ɴᴏᴛ ɢᴇɴᴇʀᴀᴛᴇ ᴛʜᴇ ʟɪɴᴋ.")
                 return
-            await event.respond(
-                "Here is your link :\n\n"
-                f"https://t.me/{me.username}?start={token2}"
-            )
+            label = "ʜᴇʀᴇ ɪs ʏᴏᴜʀ ғʀᴇᴇ ʟɪɴᴋ :" if command == "/genfreelink" else "ʜᴇʀᴇ ɪs ʏᴏᴜʀ ʟɪɴᴋ :"
+            await event.respond(label + "\n\n" + f"https://t.me/{me.username}?start={token2}")
         except Exception:
-            await event.respond("❌ Link save nahi ho paya. Please thodi der baad try karein.")
+            await event.respond("❌ ᴄᴏᴜʟᴅ ɴᴏᴛ sᴀᴠᴇ ᴛʜᴇ ʟɪɴᴋ. ᴘʟᴇᴀsᴇ ᴛʀʏ ᴀɢᴀɪɴ ʟᴀᴛᴇʀ.")
             raise

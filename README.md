@@ -22,7 +22,12 @@ A Telegram bot built with **Telethon** and **MongoDB**.
 ## Commands
 
 - `/start`: sends the welcome message. Opening a generated deep link (for example, `/start TOKEN2`) delivers the saved content.
-- `/genlink`: reply to a text or media message with this command. The bot stores the message and metadata, then sends a deep link.
+- `/genlink`: reply to a text or media message with this command. The bot stores the message and metadata, then sends a deep link that follows the configured token-verification setting.
+- `/genfreelink`: works like `/genlink`, but its deep link skips token verification (Force Sub checks still apply).
+- `/broadcast [seconds]`: owner/admin only. Reply to a message to copy it to all registered users without a forward header; optional seconds auto-delete the delivered copies. Inline buttons are preserved.
+- `/pbroadcast [seconds]`: same as `/broadcast`, and pins each delivered copy in the recipient chat.
+- `/fbroadcast [seconds]`: forwards the replied-to message with its forward header; optional seconds auto-delete the forwarded copies.
+- `/mypremium`: shows the current user's remaining verification period.
 - `/batch`: forward the first channel message or send its `t.me` message link, then do the same for the last message. The bot saves each accessible message in the inclusive ID range and sends a batch deep link. Use `/cancel` to stop the flow.
 
 ## Environment settings
@@ -31,9 +36,10 @@ A Telegram bot built with **Telethon** and **MongoDB**.
 |---|---|---|
 | `CUSTOM_CAPTION` | `{caption}` | Caption template for delivered media. Supports `{caption}`, `{filename}`, and `{file_size}`. |
 | `AUTO_DELETE` | `0` | Delete delivered messages after this many seconds; `0` disables auto-delete. |
-| `OWNER_ID` | `0` | Numeric Telegram user ID of the owner. Required when public mode is disabled. |
-| `PUBLIC_BOT` | `true` | When `true`, anyone can use `/genlink` and `/batch`; when `false`, only the owner can. |
+| `OWNER_ID` | `0` | Numeric Telegram user ID of the bot owner. |
 | `PROTECT_CONTENT` | `false` | Enable Telegram content protection on delivered messages. |
+
+Public/private access mode is managed from `/settings` by the owner. In private mode, only the owner can use `/genlink`, `/genfreelink`, and `/batch`. Broadcast commands are always owner/admin-only.
 
 When auto-delete is enabled, the bot sends an expiry notice after delivery and deletes the delivered messages and notice after the configured number of seconds.
 

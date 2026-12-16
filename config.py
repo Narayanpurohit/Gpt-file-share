@@ -26,13 +26,8 @@ try:
     OWNER_ID = int(os.getenv("OWNER_ID", "0"))
 except ValueError:
     OWNER_ID = 0
-PUBLIC_BOT = _env_bool("PUBLIC_BOT", True)
 PROTECT_CONTENT = _env_bool("PROTECT_CONTENT", False)
 
-
-def is_command_user_allowed(user_id: int) -> bool:
-    """Return whether a user may create links/batches under the current access mode."""
-    return PUBLIC_BOT or (OWNER_ID > 0 and user_id == OWNER_ID)
 
 
 def validate_config() -> None:

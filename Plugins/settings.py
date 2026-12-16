@@ -58,13 +58,14 @@ async def allowed(uid):
 async def main(event):
     s = await get_settings()
     body = ("⚙️ " + sc("Bot Settings") + "\n\n" + sc("Auto Delete") + ": {} " + sc("seconds") +
-            "\n" + sc("Custom Caption") + ": {}\n" + sc("Force Sub Channels") + ": {}").format(
-                s.get("auto_delete", 0), s.get("custom_caption", "{caption}"), len(s.get("force_sub", [])))
+            "\n" + sc("Custom Caption") + ": {}\n" + sc("Force Sub Channels") + ": {}\n" + sc("Bot Mode") + ": {}").format(
+                s.get("auto_delete", 0), s.get("custom_caption", "{caption}"), len(s.get("force_sub", [])), sc("Public" if s.get("public_bot", True) else "Private"))
     await event.edit(body,
         buttons=[
             [Button.inline(sc("Force Sub"), b"st:fs"), Button.inline(sc("Admins"), b"st:admins")],
             [Button.inline(sc("Auto Delete"), b"st:auto"), Button.inline(sc("Caption"), b"st:caption")],
-            [Button.inline(sc("Token Verification"), b"st:verify")]])
+            [Button.inline(sc("Token Verification"), b"st:verify")],
+            [Button.inline(sc("Bot Mode: Public" if s.get("public_bot", True) else "Bot Mode: Private"), b"st:togglepublic")]])
 
 async def channels(event):
     items = await list_force_sub()
@@ -173,13 +174,14 @@ def register(client):
             return await event.respond("❌ Ye command sirf owner aur registered admins ke liye hai.")
         settings = await get_settings()
         body = ("⚙️ " + sc("Bot Settings") + "\n\n" + sc("Auto Delete") + ": {} " + sc("seconds") +
-                "\n" + sc("Custom Caption") + ": {}\n" + sc("Force Sub Channels") + ": {}").format(
-                    settings.get("auto_delete", 0), settings.get("custom_caption", "{caption}"), len(settings.get("force_sub", [])))
+                "\n" + sc("Custom Caption") + ": {}\n" + sc("Force Sub Channels") + ": {}\n" + sc("Bot Mode") + ": {}").format(
+                    settings.get("auto_delete", 0), settings.get("custom_caption", "{caption}"), len(settings.get("force_sub", [])), sc("Public" if settings.get("public_bot", True) else "Private"))
         await event.respond(body,
             buttons=[
                 [Button.inline(sc("Force Sub"), b"st:fs"), Button.inline(sc("Admins"), b"st:admins")],
                 [Button.inline(sc("Auto Delete"), b"st:auto"), Button.inline(sc("Caption"), b"st:caption")],
-                [Button.inline(sc("Token Verification"), b"st:verify")]])
+                [Button.inline(sc("Token Verification"), b"st:verify")],
+                [Button.inline(sc("Bot Mode: Public" if settings.get("public_bot", True) else "Bot Mode: Private"), b"st:togglepublic")]])
 
     @client.on(events.CallbackQuery(pattern=rb"^st:"))
     async def callback(event):
@@ -187,7 +189,14 @@ def register(client):
         if not await allowed(user.id):
             return await event.answer("Access denied", alert=True)
         data = event.data.decode()
-        if data == "st:home":
+        if data == "st:togglepublic":
+            if user.id != OWNER_ID:
+                return await event.answer("Only the owner can change bot mode.", alert=True)
+            current = await get_settings()
+            enabled = not bool(current.get("public_bot", True))
+            await update_settings({"public_bot": enabled})
+            await main(event)
+        elif data == "st:home":
             SESSIONS.pop(user.id, None)
             await main(event)
         elif data == "st:verify":
