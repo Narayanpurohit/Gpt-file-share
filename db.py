@@ -11,11 +11,12 @@ users_collection = None
 links_collection = None
 batch_messages_collection = None
 settings_collection = None
+verification_collection = None
 
 
 async def connect_db():
     global mongo_client, database, users_collection
-    global links_collection, batch_messages_collection, settings_collection
+    global links_collection, batch_messages_collection, settings_collection, verification_collection
     if not MONGO_URI:
         raise RuntimeError("MONGO_URI is not configured.")
     mongo_client = AsyncIOMotorClient(MONGO_URI)
@@ -24,10 +25,13 @@ async def connect_db():
     links_collection = database["links"]
     batch_messages_collection = database["batch_messages"]
     settings_collection = database["settings"]
+    verification_collection = database["verification_tokens"]
     await mongo_client.admin.command("ping")
     await users_collection.create_index("user_id", unique=True)
     await links_collection.create_index("token1", unique=True)
     await links_collection.create_index("token2", unique=True)
+    await verification_collection.create_index("token", unique=True)
+    await verification_collection.create_index("created_at", expireAfterSeconds=2592000)
     await links_collection.create_index([("user_id", 1), ("created_at", -1)])
     await batch_messages_collection.create_index([("batch_id", 1), ("message_id", 1)], unique=True)
     await batch_messages_collection.create_index([("channel_id", 1), ("message_id", 1)])
@@ -101,10 +105,34 @@ async def save_batch_messages(documents, batch_size=500):
     return inserted
 
 
+async def create_verification(token, user_id, content_token, created_at, min_time, max_time):
+    _require_collection(verification_collection, "verification tokens")
+    await verification_collection.insert_one({"token": token, "user_id": int(user_id),
+        "content_token": content_token, "created_at": created_at,
+        "min_verify_time": int(min_time), "max_verify_time": int(max_time)})
+
+
+async def get_verification(token):
+    _require_collection(verification_collection, "verification tokens")
+    return await verification_collection.find_one({"token": token})
+
+
+async def delete_verification(token):
+    _require_collection(verification_collection, "verification tokens")
+    await verification_collection.delete_one({"token": token})
+
+
+async def mark_verified(user_id, verified_until):
+    _require_collection(users_collection, "users")
+    await users_collection.update_one({"user_id": int(user_id)},
+        {"$set": {"verified_until": verified_until}})
+
+
 async def get_settings():
     _require_collection(settings_collection, "settings")
     return await settings_collection.find_one({"_id": "global"}) or {
-        "_id": "global", "auto_delete": AUTO_DELETE, "custom_caption": CUSTOM_CAPTION, "force_sub": []
+        "_id": "global", "auto_delete": AUTO_DELETE, "custom_caption": CUSTOM_CAPTION, "force_sub": [], "token_verification": False, "verify_time": 86400,
+        "min_verify_time": 5, "max_verify_time": 3600
     }
 
 
@@ -158,7 +186,7 @@ async def remove_admin(user_id):
 
 async def close_db():
     global mongo_client, database, users_collection
-    global links_collection, batch_messages_collection, settings_collection
+    global links_collection, batch_messages_collection, settings_collection, verification_collection
     if mongo_client is not None:
         mongo_client.close()
     mongo_client = None
@@ -167,3 +195,4 @@ async def close_db():
     links_collection = None
     batch_messages_collection = None
     settings_collection = None
+    verification_collection = None
