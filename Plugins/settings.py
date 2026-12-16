@@ -4,7 +4,6 @@ import asyncio
 import json
 import urllib.parse
 import urllib.request
-from urllib.error import URLError, HTTPError
 from telethon import Button, events
 from telethon.tl.types import PeerChannel
 from telethon.tl.functions.messages import ExportChatInviteRequest
