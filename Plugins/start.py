@@ -219,8 +219,6 @@ async def _send_verification_prompt(event, client, user_id, content_token, setti
         return
     bot = await client.get_me()
     verification_token = secrets.token_urlsafe(18)
-    await create_verification(verification_token, user_id, content_token, datetime.now(timezone.utc),
-        settings.get("min_verify_time", 5), settings.get("max_verify_time", 3600))
     long_url = "https://t.me/{}?start=verify_{}".format(bot.username, verification_token)
     try:
         short_url = await asyncio.to_thread(_shorten_verification_url, shortner, long_url)
@@ -228,6 +226,8 @@ async def _send_verification_prompt(event, client, user_id, content_token, setti
         logger.exception("Could not create verification short link")
         await event.respond("⚠️ ᴄᴏᴜʟᴅ ɴᴏᴛ ɢᴇɴᴇʀᴀᴛᴇ ᴀ ᴠᴇʀɪғɪᴄᴀᴛɪᴏɴ ʟɪɴᴋ. ᴘʟᴇᴀsᴇ ᴛʀʏ ᴀɢᴀɪɴ ʟᴀᴛᴇʀ.")
         return
+    await create_verification(verification_token, user_id, content_token, datetime.now(timezone.utc),
+        settings.get("min_verify_time", 5), settings.get("max_verify_time", 3600))
     buttons = [[Button.url("ᴠᴇʀɪғʏ", short_url)]]
     if settings.get("tutorial_url"):
         buttons[0].append(Button.url("ᴛᴜᴛᴏʀɪᴀʟ", settings["tutorial_url"]))
