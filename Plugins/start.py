@@ -352,4 +352,4 @@ def register(client):
             await event.answer()
         except Exception:
             logger.exception("Could not send Ad Free upgrade details")
-            await event.answer("Could not load upgrade details. Please try again.", alert=True)
+            await event.answer(sc("Could not load upgrade details. Please try again."), alert=True)
