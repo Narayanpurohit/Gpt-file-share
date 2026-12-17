@@ -322,7 +322,7 @@ def register(client):
         elif data in ("st:setverifymsg", "st:setlinkmsg", "st:setautomsg"):
             step = {"st:setverifymsg": "verification_msg", "st:setlinkmsg": "link_verification_msg", "st:setautomsg": "auto_delete_msg"}[data]
             _save_prompt(user.id, event, step)
-            prompt = sc("Send the verification message. HTML formatting is supported.") if step != "auto_delete_msg" else sc("Send the auto-delete notice text. Use {seconds} for the time. HTML formatting is supported.")
+            prompt = sc("Send the verification message. HTML formatting is supported.") if step != "auto_delete_msg" else (sc("Send the auto-delete notice text. Use ") + "{seconds}" + sc(" for the time. HTML formatting is supported."))
             await event.edit(prompt, buttons=[[Button.inline(sc("Cancel"), b"st:cancel")]])
         elif data == "st:autotime":
             _save_prompt(user.id, event, "auto")
