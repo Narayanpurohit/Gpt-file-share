@@ -365,7 +365,7 @@ def register(client):
             return await event.respond(sc("Only the owner and admins can use this command."))
         parts = (event.raw_text or "").split()
         if len(parts) != 3 or not parts[1].isdigit():
-            return await event.respond(sc("Usage: /add_premium USER_ID TIME\nExample: /add_premium 123456789 30d"))
+            return await event.respond(sc("Usage:") + " /add_premium USER_ID TIME\n" + sc("Example:") + " /add_premium 123456789 30d")
         import re as _re
         match = _re.fullmatch(r"(\d+)([smhdw])", parts[2].lower())
         if not match or int(match.group(1)) < 1:
