@@ -410,7 +410,7 @@ def register(client):
                     SESSIONS.pop(user.id, None); from types import SimpleNamespace
                     proxy = SimpleNamespace(edit=lambda *a, **k: client.edit_message(session["chat_id"], session["message_id"], *a, **k)); await loading_menu(proxy, sc("Loading sticker saved."))
             except Exception as exc:
-                await event.respond(sc("Could not save the media to the log channel. Check bot permissions.") + "\n" + str(exc))
+                await event.respond(sc("Could not save the media to the log channel. Check bot permissions.") + "\n" + sc(str(exc)))
             return
         if not value or value.startswith("/"): return
         try:
@@ -521,6 +521,6 @@ def register(client):
                 await client.edit_message(session["chat_id"], session["message_id"], sc("✅ Custom caption updated."),
                     buttons=[[Button.inline(sc("Back to Settings"), b"st:home")]])
         except Exception as exc:
-            await event.respond(sc("❌ {}").format(exc))
+            await event.respond(sc("❌ {}").format(sc(str(exc))))
 
     client.add_event_handler(input_handler, events.NewMessage(incoming=True))
