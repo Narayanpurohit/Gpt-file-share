@@ -174,8 +174,8 @@ async def _finish_batch(event, client, user_id, session, last_reference):
         )
     except Exception:
         await event.respond(
-            "❌ Batch process nahi ho saka. Check karein ki bot DB channel ka member hai "
-            "aur usse channel history access hai."
+            "❌ ᴛʜᴇ ʙᴀᴛᴄʜ ᴄᴏᴜʟᴅ ɴᴏᴛ ʙᴇ ᴘʀᴏᴄᴇssᴇᴅ. ᴍᴀᴋᴇ sᴜʀᴇ ᴛʜᴇ ʙᴏᴛ ɪs ᴀ ᴍᴇᴍʙᴇʀ "
+            "ᴏғ ᴛʜᴇ sᴏᴜʀᴄᴇ ᴄʜᴀɴɴᴇʟ ᴀɴᴅ ʜᴀs ᴀᴄᴄᴇss ᴛᴏ ɪᴛs ʜɪsᴛᴏʀʏ."
         )
         raise
     finally:
@@ -230,8 +230,8 @@ def register(client):
                 return
         except Exception:
             await event.respond(
-                "❌ Bot DB channel access nahi kar pa raha. Bot ko channel mein add karke "
-                "history access dein, phir dobara try karein."
+                "❌ ᴛʜᴇ ʙᴏᴛ ᴄᴀɴɴᴏᴛ ᴀᴄᴄᴇss ᴛʜᴇ sᴏᴜʀᴄᴇ ᴄʜᴀɴɴᴇʟ. ᴀᴅᴅ ᴛʜᴇ ʙᴏᴛ "
+                "ᴛᴏ ᴛʜᴇ ᴄʜᴀɴɴᴇʟ ᴀɴᴅ ɢʀᴀɴᴛ ʜɪsᴛᴏʀʏ ᴀᴄᴄᴇss."
             )
             return
 
