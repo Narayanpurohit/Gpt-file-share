@@ -9,6 +9,7 @@ from telethon import events, utils
 from telethon.tl.types import PeerChannel
 
 from config import OWNER_ID
+from Plugins.text import sc
 from db import get_settings
 from db import save_batch_messages, save_link
 
@@ -113,11 +114,11 @@ async def _finish_batch(event, client, user_id, session, last_reference):
     first_channel, first_id = session["first"]
     last_channel, last_id = last_reference
     if first_channel != last_channel:
-        await event.respond("❌ First aur last message same DB channel ke hone chahiye. /batch dobara start karein.")
+        await event.respond("❌ ᴛʜᴇ ғɪʀsᴛ ᴀɴᴅ ʟᴀsᴛ ᴍᴇssᴀɢᴇs ᴍᴜsᴛ ʙᴇ ғʀᴏᴍ ᴛʜᴇ sᴀᴍᴇ ᴄʜᴀɴɴᴇʟ. sᴛᴀʀᴛ /batch ᴀɢᴀɪɴ.")
         _BATCH_SESSIONS.pop(user_id, None)
         return
     if last_id < first_id:
-        await event.respond("❌ Last message ID, first message ID se bada hona chahiye. /batch dobara start karein.")
+        await event.respond("❌ ᴛʜᴇ ʟᴀsᴛ ᴍᴇssᴀɢᴇ ɪᴅ ᴍᴜsᴛ ʙᴇ ɢʀᴇᴀᴛᴇʀ ᴛʜᴀɴ ᴛʜᴇ ғɪʀsᴛ ᴍᴇssᴀɢᴇ ɪᴅ. sᴛᴀʀᴛ /batch ᴀɢᴀɪɴ.")
         _BATCH_SESSIONS.pop(user_id, None)
         return
 
@@ -156,7 +157,7 @@ async def _finish_batch(event, client, user_id, session, last_reference):
             total += await save_batch_messages(pending)
 
         if total == 0:
-            await event.respond("❌ Is range mein koi accessible message nahi mila. Batch record create hua hai, lekin messages nahi mile.")
+            await event.respond("❌ ɴᴏ ᴀᴄᴄᴇssɪʙʟᴇ ᴍᴇssᴀɢᴇs ᴡᴇʀᴇ ғᴏᴜɴᴅ ɪɴ ᴛʜɪs ʀᴀɴɢᴇ.")
             return
 
         import db
@@ -164,11 +165,11 @@ async def _finish_batch(event, client, user_id, session, last_reference):
 
         me = await client.get_me()
         if not me.username:
-            await event.respond("❌ Batch save ho gaya, lekin bot username unavailable hai.")
+            await event.respond("❌ ᴛʜᴇ ʙᴀᴛᴄʜ ᴡᴀs sᴀᴠᴇᴅ, ʙᴜᴛ ᴛʜᴇ ʙᴏᴛ ᴜsᴇʀɴᴀᴍᴇ ɪs ᴜɴᴀᴠᴀɪʟᴀʙʟᴇ.")
             return
         await event.respond(
-            f"✅ Batch saved! Total messages: {total}\n\n"
-            "Here is your link :\n\n"
+            f"✅ ʙᴀᴛᴄʜ sᴀᴠᴇᴅ! ᴛᴏᴛᴀʟ ᴍᴇssᴀɢᴇs: {total}\n\n"
+            "ʜᴇʀᴇ ɪs ʏᴏᴜʀ ʟɪɴᴋ:\n\n"
             f"https://t.me/{me.username}?start={batch_token2}"
         )
     except Exception:
@@ -186,18 +187,18 @@ def register(client):
     @client.on(events.NewMessage(pattern=r"^/batch(?:@\w+)?(?:\s|$)"))
     async def batch_command(event):
         if not event.is_private:
-            await event.respond("❌ Please use /batch in the bot's private chat.")
+            await event.respond("❌ ᴘʟᴇᴀsᴇ ᴜsᴇ /batch ɪɴ ᴛʜᴇ ʙᴏᴛ's ᴘʀɪᴠᴀᴛᴇ ᴄʜᴀᴛ.")
             return
         user = await event.get_sender()
         settings = await get_settings()
         if not settings.get("public_bot", True) and user.id != OWNER_ID:
-            await event.respond("❌ This bot is currently private. Only the owner can use this command.")
+            await event.respond("❌ ᴛʜɪs ʙᴏᴛ ɪs ᴘʀɪᴠᴀᴛᴇ. ᴏɴʟʏ ᴛʜᴇ ᴏᴡɴᴇʀ ᴄᴀɴ ᴜsᴇ ᴛʜɪs ᴄᴏᴍᴍᴀɴᴅ.")
             return
         _BATCH_SESSIONS[user.id] = {"step": "first"}
         await event.respond(
-            "📥 First message bhejo: DB channel se forward karo ya us message ka link bhejo.\n"
-            "Bot ko us private/public channel ka member hona aur history access honi chahiye.\n"
-            "/cancel se process cancel kar sakte ho."
+            "📥 ғᴏʀᴡᴀʀᴅ ᴛʜᴇ ғɪʀsᴛ ᴍᴇssᴀɢᴇ ғʀᴏᴍ ᴛʜᴇ sᴏᴜʀᴄᴇ ᴄʜᴀɴɴᴇʟ, ᴏʀ sᴇɴᴅ ɪᴛs ᴍᴇssᴀɢᴇ ʟɪɴᴋ.\n"
+            "ᴛʜᴇ ʙᴏᴛ ᴍᴜsᴛ ʙᴇ ᴀ ᴍᴇᴍʙᴇʀ ᴏғ ᴛʜᴀᴛ ᴄʜᴀɴɴᴇʟ ᴡɪᴛʜ ʜɪsᴛᴏʀʏ ᴀᴄᴄᴇss.\n"
+            "sᴇɴᴅ /cancel ᴛᴏ ᴄᴀɴᴄᴇʟ."
         )
 
     @client.on(events.NewMessage(incoming=True))
@@ -211,21 +212,21 @@ def register(client):
         text = (event.raw_text or "").strip()
         if text == "/cancel":
             _BATCH_SESSIONS.pop(user.id, None)
-            await event.respond("Batch process cancel kar diya.")
+            await event.respond("ʙᴀᴛᴄʜ ᴘʀᴏᴄᴇss ᴄᴀɴᴄᴇʟʟᴇᴅ.")
             return
         if text.startswith("/"):
             return
 
         reference = _extract_reference(event.message)
         if not reference:
-            await event.respond("⚠️ Valid forwarded channel message ya t.me message link bhejo.")
+            await event.respond("⚠️ sᴇɴᴅ ᴀ ᴠᴀʟɪᴅ ғᴏʀᴡᴀʀᴅᴇᴅ ᴄʜᴀɴɴᴇʟ ᴍᴇssᴀɢᴇ ᴏʀ ᴛ.ᴍᴇ ᴍᴇssᴀɢᴇ ʟɪɴᴋ.")
             return
         try:
             entity, channel_id, message_id = await _resolve_and_check(client, reference)
             # Confirm that the referenced message exists and is readable.
             original = await client.get_messages(entity, ids=message_id)
             if original is None:
-                await event.respond("❌ Message nahi mila ya bot ko us message ki access nahi hai.")
+                await event.respond("❌ ᴍᴇssᴀɢᴇ ɴᴏᴛ ғᴏᴜɴᴅ, ᴏʀ ᴛʜᴇ ʙᴏᴛ ᴅᴏᴇs ɴᴏᴛ ʜᴀᴠᴇ ᴀᴄᴄᴇss.")
                 return
         except Exception:
             await event.respond(
@@ -238,7 +239,7 @@ def register(client):
             session["first"] = (channel_id, message_id)
             session["entity"] = entity
             session["step"] = "last"
-            await event.respond("✅ First message set ho gaya. Ab last message forward karo ya uska link bhejo.")
+            await event.respond("✅ ғɪʀsᴛ ᴍᴇssᴀɢᴇ sᴇᴛ. ɴᴏᴡ ғᴏʀᴡᴀʀᴅ ᴛʜᴇ ʟᴀsᴛ ᴍᴇssᴀɢᴇ ᴏʀ sᴇɴᴅ ɪᴛs ʟɪɴᴋ.")
             return
 
         await _finish_batch(event, client, user.id, session, (channel_id, message_id))
