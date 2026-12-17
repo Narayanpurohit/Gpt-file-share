@@ -11,7 +11,7 @@ from datetime import datetime, timedelta, timezone
 from telethon import Button, events, utils
 from telethon.tl.types import PeerChannel
 
-from config import PROTECT_CONTENT
+from config import PROTECT_CONTENT, OWNER_ID
 from Plugins.text import sc
 from db import (add_user, get_user, get_link_by_token, get_batch_messages, get_settings,
                 create_verification, get_verification, delete_verification, mark_verified,
