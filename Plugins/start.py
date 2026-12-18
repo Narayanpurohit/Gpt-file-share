@@ -230,7 +230,7 @@ async def _verification_deeplink(event, client, verification_token):
 
 
 async def _send_verification_prompt(event, client, user_id, content_token, settings, link_verification=False):
-    shortner = settings.get("shortner") or {}
+    shortner = (settings.get("f_shortner") if link_verification else settings.get("shortner")) or {}
     if not shortner.get("domain") or not shortner.get("api"):
         await event.respond("⚠️ ᴠᴇʀɪғɪᴄᴀᴛɪᴏɴ ɪs ᴛᴇᴍᴘᴏʀᴀʀɪʟʏ ᴜɴᴀᴠᴀɪʟᴀʙʟᴇ. ᴘʟᴇᴀsᴇ ᴄᴏɴᴛᴀᴄᴛ ᴛʜᴇ ʙᴏᴛ ᴀᴅᴍɪɴ.")
         return
@@ -243,14 +243,18 @@ async def _send_verification_prompt(event, client, user_id, content_token, setti
         logger.exception("Could not create verification short link")
         await event.respond("⚠️ ᴄᴏᴜʟᴅ ɴᴏᴛ ɢᴇɴᴇʀᴀᴛᴇ ᴀ ᴠᴇʀɪғɪᴄᴀᴛɪᴏɴ ʟɪɴᴋ. ᴘʟᴇᴀsᴇ ᴛʀʏ ᴀɢᴀɪɴ ʟᴀᴛᴇʀ.")
         return
+    minimum = settings.get("f_min_verify_time", 5) if link_verification else settings.get("min_verify_time", 5)
+    maximum = settings.get("f_max_verify_time", 3600) if link_verification else settings.get("max_verify_time", 3600)
     await create_verification(verification_token, user_id, content_token, datetime.now(timezone.utc),
-        settings.get("min_verify_time", 5), settings.get("max_verify_time", 3600),
+        minimum, maximum,
         verification_type="link" if link_verification else "time", link_token=content_token if link_verification else None)
     buttons = [[Button.url("ᴠᴇʀɪғʏ", short_url)]]
     if settings.get("premium_enabled", False):
         buttons[0].append(Button.inline("💸 ᴀᴅ ғʀᴇᴇ", b"adfree:upgrade"))
-    if settings.get("tutorial_url"):
-        buttons[0].append(Button.url("ᴛᴜᴛᴏʀɪᴀʟ", settings["tutorial_url"]))
+    tutorial_url = (settings.get("f_tutorial_url") if link_verification else settings.get("tutorial_url"))
+    tutorial_enabled = bool(settings.get("f_tutorial_enabled", False)) if link_verification else bool(tutorial_url)
+    if tutorial_enabled and tutorial_url:
+        buttons[0].append(Button.url("ᴛᴜᴛᴏʀɪᴀʟ", tutorial_url))
     bot_link = "https://t.me/{}?start={}".format(bot.username, content_token)
     buttons.append([Button.url("♻️ ᴛʀʏ ᴀɢᴀɪɴ", bot_link)])
     message_key = "link_verification_msg" if link_verification else "verification_msg"
