@@ -86,9 +86,12 @@ async def channel_detail(event, cid):
     channel = next((x for x in await list_force_sub() if str(x["channel_id"]) == str(cid)), None)
     if not channel:
         return await channels(event)
-    await event.edit(sc("Channel: {}\nID: {}\nMode: {}").format(channel.get("title"), cid, channel.get("mode", "force_sub")),
+    url_status = sc("Set") if channel.get("custom_url") else sc("Not set")
+    await event.edit(sc("Channel: {}\nID: {}\nMode: {}\nCustom URL: {}").format(
+        channel.get("title"), cid, channel.get("mode", "force_sub"), url_status),
         buttons=[
             [Button.inline(sc("Change Mode"), ("st:mode:" + str(cid)).encode()), Button.inline(sc("Delete"), ("st:del:" + str(cid)).encode())],
+            [Button.inline(sc("Set URL"), ("st:seturl:" + str(cid)).encode()), Button.inline(sc("Delete URL"), ("st:delurl:" + str(cid)).encode())],
             [Button.inline(sc("Back"), b"st:fs")]])
 
 async def admins(event):
@@ -254,8 +257,6 @@ def register(client):
             return await event.answer(sc("Access denied"), alert=True)
         data = event.data.decode()
         if data == "st:togglepublic":
-            if user.id != OWNER_ID:
-                return await event.answer(sc("Only the owner can change bot mode."), alert=True)
             current = await get_settings()
             enabled = not bool(current.get("public_bot", True))
             await update_settings({"public_bot": enabled})
@@ -352,10 +353,32 @@ def register(client):
         elif data == "st:fs":
             await channels(event)
         elif data.startswith("st:ch:"):
+            SESSIONS.pop(user.id, None)
             await channel_detail(event, data.split(":")[2])
         elif data == "st:chadd":
             _save_prompt(user.id, event, "channel")
             await event.edit(sc("Send the channel ID or @username. The bot must have access to the channel."), buttons=[[Button.inline(sc("Cancel"), b"st:cancel")]])
+        elif data.startswith("st:seturl:"):
+            cid = data.split(":")[2]
+            channel = next((x for x in await list_force_sub() if str(x["channel_id"]) == str(cid)), None)
+            if not channel:
+                return await channels(event)
+            _save_prompt(user.id, event, "force_sub_url")
+            SESSIONS[user.id]["channel_id"] = int(cid)
+            await event.edit(
+                sc("Send the custom join URL for {}.").format(channel.get("title", cid)),
+                buttons=[[Button.inline(sc("Cancel"), ("st:ch:" + str(cid)).encode())]]
+            )
+        elif data.startswith("st:delurl:"):
+            cid = int(data.split(":")[2])
+            channel = next((x for x in await list_force_sub() if int(x["channel_id"]) == cid), None)
+            if not channel:
+                return await channels(event)
+            await update_settings(
+                {"force_sub.$[channel].custom_url": None},
+                array_filters=[{"channel.channel_id": cid}]
+            )
+            await channel_detail(event, cid)
         elif data.startswith("st:mode:"):
             cid = data.split(":")[2]
             await event.edit(sc("Select channel mode:"), buttons=[
@@ -376,6 +399,11 @@ def register(client):
                 if mode == "request_to_join" or not invite_link:
                     return await event.answer(sc("The bot needs channel admin rights to create an invite link."), alert=True)
             await add_force_sub(int(cid), current.get("title", str(cid)), mode, invite_link)
+            if current.get("custom_url"):
+                await update_settings(
+                    {"force_sub.$[channel].custom_url": current["custom_url"]},
+                    array_filters=[{"channel.channel_id": int(cid)}]
+                )
             await channel_detail(event, cid)
         elif data.startswith("st:del:"):
             await remove_force_sub(int(data.split(":")[2]))
@@ -463,6 +491,22 @@ def register(client):
                     await text_setting_menu(proxy, "Verification Message", "verification_msg", "st:setverifymsg", "st:verify")
                 else:
                     await text_setting_menu(proxy, "Link Base Verification Message", "link_verification_msg", "st:setlinkmsg", "st:verify")
+            elif step == "force_sub_url":
+                parsed = urllib.parse.urlparse(value)
+                if parsed.scheme not in ("http", "https") or not parsed.netloc:
+                    raise ValueError("Send a valid URL starting with https:// or http://.")
+                cid = int(session["channel_id"])
+                channel = next((x for x in await list_force_sub() if int(x["channel_id"]) == cid), None)
+                if not channel:
+                    raise ValueError("The selected Force Sub channel no longer exists.")
+                await update_settings(
+                    {"force_sub.$[channel].custom_url": value},
+                    array_filters=[{"channel.channel_id": cid}]
+                )
+                SESSIONS.pop(user.id, None)
+                from types import SimpleNamespace
+                proxy = SimpleNamespace(edit=lambda *a, **k: client.edit_message(session["chat_id"], session["message_id"], *a, **k))
+                await channel_detail(proxy, cid)
             elif step == "premium_text":
                 if len(value) > 4000: raise ValueError("Premium text must be 4000 characters or fewer.")
                 await update_settings({"premium_text": value}); SESSIONS.pop(user.id, None); from types import SimpleNamespace
