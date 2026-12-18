@@ -49,7 +49,7 @@ async def _home(event, notice=None):
     body = (sc("Set Channels") + "\n\n" + ("\n".join(f"{sc('Set')} {x['number']}" for x in items) or sc("No sets created yet.")))
     if notice:
         body = notice + "\n\n" + body
-    buttons = [[Button.inline(sc(f"Set {x['number']}"), f"sets:detail:{x['number']}"), Button.inline("X", f"sets:delete:{x['number']}")] for x in items]
+    buttons = [[Button.inline(sc(f"Set {x['number']}"), f"sets:detail:{x['number']}"), Button.inline(sc("X"), f"sets:delete:{x['number']}")] for x in items]
     buttons.append([Button.inline(sc("Create Set"), b"sets:create"), Button.inline(sc("Back"), b"st:home")])
     await event.edit(body, buttons=buttons)
 
@@ -60,7 +60,7 @@ async def _detail(event, number, notice=None):
         return await _home(event, sc("Set not found."))
     channels = item.get("channels", [])
     body = sc(f"Set {number}") + "\n\n" + sc("Channels") + ":\n" + ("\n".join(str(c) for c in channels) or sc("No channels added."))
-    body += "\n\n" + sc("Button Name") + ": " + item.get("button_name", "Download")
+    body += "\n\n" + sc("Button Name") + ": " + sc(item.get("button_name", "Download"))
     if notice:
         body = notice + "\n\n" + body
     await event.edit(body, buttons=[
@@ -90,7 +90,7 @@ async def _deliver_job(client, job):
     if not source:
         raise ValueError("Scheduled source message is unavailable.")
     text = job.get("clean_text", "")
-    buttons = [[Button.url(job.get("button_name") or "Download", job["url"])]]
+    buttons = [[Button.url(sc(job.get("button_name") or "Download"), job["url"])]]
     delivered = 0
     failed = 0
     for channel_id in job.get("channel_ids", []):
@@ -242,8 +242,11 @@ def register(client):
                 else:
                     entity = await client.get_entity(raw)
                 me = await client.get_me()
-                perms = await client.get_permissions(entity, me)
-                if not (getattr(perms, "is_admin", False) or getattr(perms, "is_creator", False)):
+                try:
+                    perms = await client.get_permissions(entity, me)
+                except Exception:
+                    raise ValueError("The bot is not an administrator in this channel. Add the bot and grant admin access first, then try again.")
+                if not getattr(perms, "is_admin", False):
                     raise ValueError("The bot is not an administrator in this channel. Grant admin access first, then try again.")
                 cid = int(entity.id)
                 result = await _sets().update_one({"number": session["set_number"]}, {"$addToSet": {"channels": cid}})
@@ -284,9 +287,9 @@ def register(client):
                     for cid in item.get("channels", []):
                         try:
                             if event.message.media:
-                                await client.send_file(cid, event.message.media, caption=clean_text or None, buttons=[[Button.url(item.get("button_name", "Download"), url)]])
+                                await client.send_file(cid, event.message.media, caption=clean_text or None, buttons=[[Button.url(sc(item.get("button_name", "Download")), url)]])
                             else:
-                                await client.send_message(cid, clean_text, buttons=[[Button.url(item.get("button_name", "Download"), url)]], link_preview=False)
+                                await client.send_message(cid, clean_text, buttons=[[Button.url(sc(item.get("button_name", "Download")), url)]], link_preview=False)
                             sent += 1
                         except Exception:
                             failed += 1
