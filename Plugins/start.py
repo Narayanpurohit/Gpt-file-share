@@ -112,7 +112,7 @@ async def _check_force_sub(client, user_id):
         if mode == "request_to_join" and channel_id in requested_channels:
             continue
 
-        link = channel.get("invite_link")
+        link = channel.get("custom_url") or channel.get("invite_link")
         if not link:
             try:
                 entity = await client.get_entity(PeerChannel(channel_id))
