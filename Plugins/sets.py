@@ -70,7 +70,7 @@ async def _detail(event, number, notice=None):
 
 
 def _prompt(session, event, step, **extra):
-    SESSIONS[session] = {"step": step, "chat_id": event.chat_id, "message_id": event.message_id, **extra}
+    SESSIONS[session] = {"step": step, "chat_id": event.chat_id, "message_id": getattr(event, "message_id", None) or getattr(event, "id", None), **extra}
 
 
 async def _send_processed(client, source_chat, source_id, channel_ids, url, button_name, clean_text=None):
