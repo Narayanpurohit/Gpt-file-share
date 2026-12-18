@@ -28,6 +28,8 @@ async def connect_db():
     settings_collection = database["settings"]
     verification_collection = database["verification_tokens"]
     link_verifications_collection = database["link_verifications"]
+    await database["scheduled_set_posts"].create_index([("status", 1), ("run_at", 1)])
+    await database["channel_sets"].create_index("number", unique=True)
     await mongo_client.admin.command("ping")
     await users_collection.create_index("user_id", unique=True)
     await links_collection.create_index("token1", unique=True)
