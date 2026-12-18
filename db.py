@@ -189,15 +189,22 @@ async def list_force_sub():
 
 async def add_force_sub(channel_id, title, mode, invite_link=None):
     _require_collection(settings_collection, "settings")
+    existing = next(
+        (item for item in await list_force_sub() if int(item.get("channel_id", 0)) == int(channel_id)),
+        None,
+    )
+    channel_doc = {
+        "channel_id": int(channel_id), "title": title, "mode": mode, "invite_link": invite_link
+    }
+    if existing and existing.get("custom_url"):
+        channel_doc["custom_url"] = existing["custom_url"]
     await settings_collection.update_one(
         {"_id": "global"},
         {"$pull": {"force_sub": {"channel_id": int(channel_id)}}},
     )
     await settings_collection.update_one(
         {"_id": "global"},
-        {"$addToSet": {"force_sub": {
-            "channel_id": int(channel_id), "title": title, "mode": mode, "invite_link": invite_link
-        }}},
+        {"$addToSet": {"force_sub": channel_doc}},
         upsert=True,
     )
 
