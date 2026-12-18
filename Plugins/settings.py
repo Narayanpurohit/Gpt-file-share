@@ -307,6 +307,8 @@ def register(client):
             current = await get_settings()
             enabled = not bool(current.get("public_bot", True))
             await update_settings({"public_bot": enabled})
+            from Plugins.commands import refresh_command_menu
+            await refresh_command_menu(event.client, public_bot=enabled)
             await main(event)
         elif data == "st:home":
             SESSIONS.pop(user.id, None)
