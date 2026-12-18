@@ -69,6 +69,10 @@ async def _detail(event, number, notice=None):
         [Button.inline(sc("Back"), b"sets:home")]])
 
 
+def _has_uploadable_media(message):
+    return bool(getattr(message, "photo", None) or getattr(message, "document", None))
+
+
 def _prompt(session, event, step, **extra):
     SESSIONS[session] = {"step": step, "chat_id": event.chat_id, "message_id": getattr(event, "message_id", None) or getattr(event, "id", None), **extra}
 
@@ -78,7 +82,7 @@ async def _send_processed(client, source_chat, source_id, channel_ids, url, butt
     if not source:
         raise ValueError("The source message is no longer available.")
     buttons = [[Button.url(button_name, url)]]
-    if source.media:
+    if _has_uploadable_media(source):
         caption = clean_text if clean_text is not None else (source.raw_text or "")
         return await client.send_file(channel_ids, source.media, caption=caption or None, buttons=buttons)
     message_text = clean_text if clean_text is not None else (source.raw_text or "")
@@ -95,7 +99,7 @@ async def _deliver_job(client, job):
     failed = 0
     for channel_id in job.get("channel_ids", []):
         try:
-            if source.media:
+            if _has_uploadable_media(source):
                 await client.send_file(int(channel_id), source.media, caption=text or None, buttons=buttons)
             else:
                 await client.send_message(int(channel_id), text, buttons=buttons, link_preview=False)
@@ -286,7 +290,7 @@ def register(client):
                     sent = failed = 0
                     for cid in item.get("channels", []):
                         try:
-                            if event.message.media:
+                            if _has_uploadable_media(event.message):
                                 await client.send_file(cid, event.message.media, caption=clean_text or None, buttons=[[Button.url(sc(item.get("button_name", "Download")), url)]])
                             else:
                                 await client.send_message(cid, clean_text, buttons=[[Button.url(sc(item.get("button_name", "Download")), url)]], link_preview=False)
