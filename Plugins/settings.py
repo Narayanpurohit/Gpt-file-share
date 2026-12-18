@@ -64,6 +64,7 @@ async def main(event):
             [Button.inline(sc("Auto Delete"), b"st:auto"), Button.inline(sc("Caption"), b"st:caption")],
             [Button.inline(sc("Token Verification"), b"st:verify")],
             [Button.inline(sc("F Token Verification"), b"st:fverify")],
+            [Button.inline(sc("Set Channels"), b"sets:home")],
             [Button.inline(sc("Premium"), b"st:premium"), Button.inline(sc("Loading Sticker"), b"st:loading")],
             [Button.inline(sc("Bot Mode: Public" if s.get("public_bot", True) else "Bot Mode: Private"), b"st:togglepublic")]])
 
@@ -292,6 +293,7 @@ def register(client):
                 [Button.inline(sc("Auto Delete"), b"st:auto"), Button.inline(sc("Caption"), b"st:caption")],
                 [Button.inline(sc("Token Verification"), b"st:verify")],
             [Button.inline(sc("F Token Verification"), b"st:fverify")],
+            [Button.inline(sc("Set Channels"), b"sets:home")],
                 [Button.inline(sc("Premium"), b"st:premium"), Button.inline(sc("Loading Sticker"), b"st:loading")],
                 [Button.inline(sc("Bot Mode: Public" if settings.get("public_bot", True) else "Bot Mode: Private"), b"st:togglepublic")]])
 
