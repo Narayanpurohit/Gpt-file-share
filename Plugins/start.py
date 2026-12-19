@@ -15,7 +15,8 @@ from config import PROTECT_CONTENT, OWNER_ID
 from Plugins.text import sc
 from db import (add_user, get_user, get_link_by_token, get_batch_messages, get_settings,
                 create_verification, get_verification, delete_verification, mark_verified,
-                is_link_verified, mark_link_verified, is_premium, set_premium_until)
+                is_link_verified, mark_link_verified, is_premium, set_premium_until,
+                get_f_shortners, next_f_shortner)
 
 logger = logging.getLogger(__name__)
 
@@ -230,7 +231,15 @@ async def _verification_deeplink(event, client, verification_token):
 
 
 async def _send_verification_prompt(event, client, user_id, content_token, settings, link_verification=False):
-    shortner = (settings.get("f_shortner") if link_verification else settings.get("shortner")) or {}
+    selected_shortner = None
+    shortner = {}
+    if link_verification:
+        selected = await next_f_shortner(user_id, await get_f_shortners())
+        if selected:
+            shortner, shortner_index = selected
+            selected_shortner = shortner
+    else:
+        shortner = settings.get("shortner") or {}
     if not shortner.get("domain") or not shortner.get("api"):
         await event.respond("⚠️ ᴠᴇʀɪғɪᴄᴀᴛɪᴏɴ ɪs ᴛᴇᴍᴘᴏʀᴀʀɪʟʏ ᴜɴᴀᴠᴀɪʟᴀʙʟᴇ. ᴘʟᴇᴀsᴇ ᴄᴏɴᴛᴀᴄᴛ ᴛʜᴇ ʙᴏᴛ ᴀᴅᴍɪɴ.")
         return
@@ -251,15 +260,16 @@ async def _send_verification_prompt(event, client, user_id, content_token, setti
     buttons = [[Button.url("ᴠᴇʀɪғʏ", short_url)]]
     if settings.get("premium_enabled", False):
         buttons[0].append(Button.inline("💸 ᴀᴅ ғʀᴇᴇ", b"adfree:upgrade"))
-    tutorial_url = (settings.get("f_tutorial_url") if link_verification else settings.get("tutorial_url"))
-    tutorial_enabled = bool(settings.get("f_tutorial_enabled", False)) if link_verification else bool(tutorial_url)
+    tutorial_url = (selected_shortner.get("tutorial_url") if link_verification else settings.get("tutorial_url"))
+    tutorial_enabled = bool(selected_shortner.get("tutorial_enabled", False)) if link_verification else bool(tutorial_url)
     if tutorial_enabled and tutorial_url:
         buttons[0].append(Button.url("ᴛᴜᴛᴏʀɪᴀʟ", tutorial_url))
     bot_link = "https://t.me/{}?start={}".format(bot.username, content_token)
     buttons.append([Button.url("♻️ ᴛʀʏ ᴀɢᴀɪɴ", bot_link)])
-    message_key = "link_verification_msg" if link_verification else "verification_msg"
+    message_key = "verification_msg"
     default_message = "🔐 ᴠᴇʀɪғɪᴄᴀᴛɪᴏɴ ʀᴇǫᴜɪʀᴇᴅ. ᴄᴏᴍᴘʟᴇᴛᴇ ᴠᴇʀɪғɪᴄᴀᴛɪᴏɴ ᴛᴏ ᴀᴄᴄᴇss ᴛʜɪs ғɪʟᴇ."
-    await event.respond(settings.get(message_key) or default_message, buttons=buttons, parse_mode="html")
+    verification_message = selected_shortner.get(message_key) if link_verification and selected_shortner else settings.get("link_verification_msg" if link_verification else message_key)
+    await event.respond(verification_message or default_message, buttons=buttons, parse_mode="html")
 
 
 async def _send_upgrade(client, chat_id):
