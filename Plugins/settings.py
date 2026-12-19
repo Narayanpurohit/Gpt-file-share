@@ -8,7 +8,7 @@ from telethon import Button, events
 from telethon.tl.types import PeerChannel
 from telethon.tl.functions.messages import ExportChatInviteRequest
 from config import OWNER_ID, LOG_CHANNEL_ID
-from db import get_user, get_settings, update_settings, add_admin, remove_admin, list_admins, add_force_sub, remove_force_sub, list_force_sub
+from db import get_user, get_settings, update_settings, get_f_shortners, add_admin, remove_admin, list_admins, add_force_sub, remove_force_sub, list_force_sub
 
 from Plugins.text import sc
 
@@ -144,34 +144,51 @@ async def token_verification_menu(event):
 
 async def f_token_verification_menu(event, notice=None):
     settings = await get_settings()
-    tutorial_on = bool(settings.get("f_tutorial_enabled", False))
-    body = (sc("F Token Verification Settings") + "\n\n" +
-            sc("Shortner") + ": " + sc("Set" if (settings.get("f_shortner") or {}).get("domain") else "Not set") +
-            "\n" + sc("Tutorial") + ": " + sc("ON" if tutorial_on else "OFF") +
-            "\n" + sc("Tutorial URL") + ": " + (settings.get("f_tutorial_url") or sc("Not set")) +
-            "\n" + sc("Min Verify Time") + ": {} " + sc("seconds") +
-            "\n" + sc("Max Verify Time") + ": {} " + sc("seconds")).format(
-                settings.get("f_min_verify_time", 5), settings.get("f_max_verify_time", 3600))
-    if notice:
-        body = notice + "\n\n" + body
+    body = (sc("F Token Verification Settings") + "\n\n" + sc("Shortners") + ": {}\n" +
+            sc("Min Verify Time") + ": {} " + sc("seconds") + "\n" + sc("Max Verify Time") + ": {} " + sc("seconds")).format(
+                len(await get_f_shortners()), settings.get("f_min_verify_time", 5), settings.get("f_max_verify_time", 3600))
+    if notice: body = notice + "\n\n" + body
     await event.edit(body, buttons=[
-        [Button.inline(sc("Shortner"), b"st:fshortner"), Button.inline(sc("Tutorial URL"), b"st:fsettutorial")],
-        [Button.inline(sc("Tutorial " + ("OFF" if tutorial_on else "ON")), b"st:ftoggletutorial")],
+        [Button.inline(sc("Shortners"), b"st:fshortners")],
         [Button.inline(sc("Min Verify Time"), b"st:fminverify"), Button.inline(sc("Max Verify Time"), b"st:fmaxverify")],
-        [Button.inline(sc("Link Base Verification Message"), b"st:linkmsg")],
         [Button.inline(sc("Back"), b"st:home")]])
 
 
-async def f_shortner_menu(event, notice=None):
-    settings = await get_settings()
-    item = settings.get("f_shortner") or {}
-    body = (sc("F Token Shortner Settings") + "\n\n" + sc("Domain") + ": {}\n" + sc("API") + ": {}").format(
-        item.get("domain") or sc("Not set"), item.get("api") or sc("Not set"))
-    if notice:
-        body = notice + "\n\n" + body
+async def f_shortners_menu(event, notice=None):
+    items = await get_f_shortners()
+    body = sc("F Token Shortners") + "\n\n" + ("\n".join(
+        "{}: {}".format(sc("Shortner {}".format(i + 1)), sc("Set" if item.get("domain") and item.get("api") else "Not set"))
+        for i, item in enumerate(items)) or sc("No shortners added yet."))
+    if notice: body = notice + "\n\n" + body
+    buttons = []
+    for i in range(len(items)):
+        buttons.append([Button.inline(sc("Shortner {}".format(i + 1)), ("st:fshortner:item:" + str(i)).encode()),
+                        Button.inline(sc("X"), ("st:fshortner:del:" + str(i)).encode())])
+    buttons.append([Button.inline(sc("+Add"), b"st:fshortner:add"), Button.inline(sc("Back"), b"st:fverify")])
+    await event.edit(body, buttons=buttons)
+
+
+async def f_shortner_detail_menu(event, index, notice=None):
+    items = await get_f_shortners()
+    if index < 0 or index >= len(items): return await f_shortners_menu(event)
+    item = items[index] or {}
+    body = (sc("Shortner {} Settings".format(index + 1)) + "\n\n" + sc("Domain") + ": {}\n" +
+            sc("API") + ": {}\n" + sc("Tutorial URL") + ": {}\n" + sc("Tutorial") + ": {}\n" +
+            sc("Verification Message") + ": {}").format(item.get("domain") or sc("Not set"), sc("Set" if item.get("api") else "Not set"),
+                item.get("tutorial_url") or sc("Not set"), sc("ON" if item.get("tutorial_enabled") else "OFF"),
+                sc("Custom" if item.get("verification_msg") else "Default"))
+    if notice: body = notice + "\n\n" + body
+    i = str(index)
     await event.edit(body, buttons=[
-        [Button.inline(sc("Set Shortner"), b"st:fsetshortner"), Button.inline(sc("Delete Shortner"), b"st:fdelshortner")],
-        [Button.inline(sc("Back"), b"st:fverify")]])
+        [Button.inline(sc("Shortner"), ("st:fshortner:seturl:" + i).encode()), Button.inline(sc("Tutorial URL"), ("st:fshortner:tutorialurl:" + i).encode())],
+        [Button.inline(sc("Tutorial " + ("OFF" if item.get("tutorial_enabled") else "ON")), ("st:fshortner:toggletutorial:" + i).encode()), Button.inline(sc("Verification Msg"), ("st:fshortner:verifymsg:" + i).encode())],
+        [Button.inline(sc("Back"), b"st:fshortners")]])
+
+
+async def f_shortner_detail_proxy(client, session, notice=None):
+    from types import SimpleNamespace
+    event = SimpleNamespace(edit=lambda *a, **k: client.edit_message(session["chat_id"], session["message_id"], *a, **k))
+    await f_shortner_detail_menu(event, int(session.get("shortner_index", 0)), notice)
 
 
 async def shortner_menu(event, notice=None):
@@ -269,10 +286,6 @@ async def f_verify_menu_proxy(client, session, notice=None):
     await f_token_verification_menu(event, notice)
 
 
-async def f_shortner_menu_proxy(client, session, notice=None):
-    from types import SimpleNamespace
-    event = SimpleNamespace(edit=lambda *a, **k: client.edit_message(session["chat_id"], session["message_id"], *a, **k))
-    await f_shortner_menu(event, notice)
 
 
 def register(client):
@@ -358,25 +371,31 @@ def register(client):
         elif data == "st:fverify":
             SESSIONS.pop(user.id, None)
             await f_token_verification_menu(event)
-        elif data == "st:fshortner":
-            SESSIONS.pop(user.id, None)
-            await f_shortner_menu(event)
-        elif data == "st:fsetshortner":
-            _save_prompt(user.id, event, "f_shortner_domain")
-            await event.edit(sc("Send your F Token shortner domain."), buttons=[[Button.inline(sc("Cancel"), b"st:cancel")]])
-        elif data == "st:fdelshortner":
-            await update_settings({"f_shortner": None})
-            await f_shortner_menu(event, sc("F Token shortner deleted."))
-        elif data == "st:fsettutorial":
-            _save_prompt(user.id, event, "f_tutorial_url")
-            await event.edit(sc("Send the F Token tutorial URL."), buttons=[[Button.inline(sc("Cancel"), b"st:cancel")]])
-        elif data == "st:ftoggletutorial":
-            current = await get_settings()
-            enabled = not bool(current.get("f_tutorial_enabled", False))
-            if enabled and not current.get("f_tutorial_url"):
-                return await event.answer(sc("Set the F Token tutorial URL first."), alert=True)
-            await update_settings({"f_tutorial_enabled": enabled})
-            await f_token_verification_menu(event)
+        elif data == "st:fshortners":
+            SESSIONS.pop(user.id, None); await f_shortners_menu(event)
+        elif data == "st:fshortner:add":
+            items = await get_f_shortners(); items.append({}); await update_settings({"f_shortners": items}); await f_shortners_menu(event)
+        elif data.startswith("st:fshortner:del:"):
+            index = int(data.rsplit(":", 1)[1]); items = await get_f_shortners()
+            if 0 <= index < len(items): items.pop(index); await update_settings({"f_shortners": items})
+            await f_shortners_menu(event, sc("Shortner deleted."))
+        elif data.startswith("st:fshortner:item:"):
+            SESSIONS.pop(user.id, None); await f_shortner_detail_menu(event, int(data.rsplit(":", 1)[1]))
+        elif data.startswith("st:fshortner:seturl:"):
+            index = int(data.rsplit(":", 1)[1]); _save_prompt(user.id, event, "f_shortner_domain"); SESSIONS[user.id]["shortner_index"] = index
+            await event.edit(sc("Send the shortner domain for Shortner {}.").format(index + 1), buttons=[[Button.inline(sc("Cancel"), ("st:fshortner:item:" + str(index)).encode())]])
+        elif data.startswith("st:fshortner:tutorialurl:"):
+            index = int(data.rsplit(":", 1)[1]); _save_prompt(user.id, event, "f_shortner_tutorial_url"); SESSIONS[user.id]["shortner_index"] = index
+            await event.edit(sc("Send the tutorial URL for Shortner {}.").format(index + 1), buttons=[[Button.inline(sc("Cancel"), ("st:fshortner:item:" + str(index)).encode())]])
+        elif data.startswith("st:fshortner:toggletutorial:"):
+            index = int(data.rsplit(":", 1)[1]); items = await get_f_shortners()
+            if not 0 <= index < len(items): return await f_shortners_menu(event)
+            enabled = not bool(items[index].get("tutorial_enabled", False))
+            if enabled and not items[index].get("tutorial_url"): return await event.answer(sc("Set the tutorial URL first."), alert=True)
+            items[index]["tutorial_enabled"] = enabled; await update_settings({"f_shortners": items}); await f_shortner_detail_menu(event, index)
+        elif data.startswith("st:fshortner:verifymsg:"):
+            index = int(data.rsplit(":", 1)[1]); _save_prompt(user.id, event, "f_shortner_verification_msg"); SESSIONS[user.id]["shortner_index"] = index
+            await event.edit(sc("Send the verification message for Shortner {}. HTML formatting is supported.").format(index + 1), buttons=[[Button.inline(sc("Cancel"), ("st:fshortner:item:" + str(index)).encode())]])
         elif data == "st:shortner":
             SESSIONS.pop(user.id, None)
             await shortner_menu(event)
@@ -496,8 +515,11 @@ def register(client):
             prompt = sc("Send the custom caption template.\nVariables: {caption}, {filename}, {file_size}\nCurrent: ") + settings.get("custom_caption", "{caption}")
             await event.edit(prompt, buttons=[[Button.inline(sc("Cancel"), b"st:cancel")]])
         elif data == "st:cancel":
-            SESSIONS.pop(user.id, None)
-            await main(event)
+            session = SESSIONS.pop(user.id, None) or {}
+            if session.get("step", "").startswith("f_shortner"):
+                await f_shortner_detail_menu(event, int(session.get("shortner_index", 0)))
+            else:
+                await main(event)
         elif data.startswith("st:newmode:"):
             _, _, mode, cid = data.split(":", 3)
             session = SESSIONS.get(user.id)
@@ -566,6 +588,12 @@ def register(client):
                     await text_setting_menu(proxy, "Verification Message", "verification_msg", "st:setverifymsg", "st:verify")
                 else:
                     await text_setting_menu(proxy, "Link Base Verification Message", "link_verification_msg", "st:setlinkmsg", "st:fverify")
+            elif step == "f_shortner_verification_msg":
+                if len(value) > 4000: raise ValueError("Message must be 4000 characters or fewer.")
+                items = await get_f_shortners(); index = int(session.get("shortner_index", -1))
+                if not 0 <= index < len(items): raise ValueError("The selected shortner no longer exists.")
+                items[index]["verification_msg"] = value; await update_settings({"f_shortners": items})
+                SESSIONS.pop(user.id, None); await f_shortner_detail_proxy(client, session, sc("Verification message saved."))
             elif step == "force_sub_url":
                 parsed = urllib.parse.urlparse(value)
                 if parsed.scheme not in ("http", "https") or not parsed.netloc:
@@ -592,26 +620,26 @@ def register(client):
                 await update_settings({"screenshot_username": username}); SESSIONS.pop(user.id, None); from types import SimpleNamespace
                 proxy = SimpleNamespace(edit=lambda *a, **k: client.edit_message(session["chat_id"], session["message_id"], *a, **k)); await screenshot_menu(proxy, sc("Username saved."))
             if step == "f_shortner_domain":
-                if len(value) > 255 or " " in value:
-                    raise ValueError("Send a valid domain name.")
+                if len(value) > 255 or " " in value: raise ValueError("Send a valid domain name.")
                 session.update({"step": "f_shortner_api", "domain": value})
-                await client.edit_message(session["chat_id"], session["message_id"], sc("Send your F Token shortner API key."),
-                    buttons=[[Button.inline(sc("Cancel"), b"st:cancel")]])
+                await client.edit_message(session["chat_id"], session["message_id"], sc("Send the API key for Shortner {}.").format(int(session.get("shortner_index", 0)) + 1),
+                    buttons=[[Button.inline(sc("Cancel"), ("st:fshortner:item:" + str(session.get("shortner_index", 0))).encode())]])
             elif step == "f_shortner_api":
-                domain = session["domain"]
-                bot = await client.get_me()
-                test_url = "https://t.me/{}?start=fshortner_test".format(bot.username)
+                domain = session["domain"]; index = int(session.get("shortner_index", -1)); items = await get_f_shortners()
+                if not 0 <= index < len(items): raise ValueError("The selected shortner no longer exists.")
+                bot = await client.get_me(); test_url = "https://t.me/{}?start=fshortner_test".format(bot.username)
                 short_url = await shorten_url(domain, value, test_url)
-                await update_settings({"f_shortner": {"domain": domain, "api": value}})
-                SESSIONS.pop(user.id, None)
-                await f_shortner_menu_proxy(client, session, sc("F Token shortner test successful.") + "\n" + short_url)
-            elif step == "f_tutorial_url":
+                items[index]["domain"] = domain; items[index]["api"] = value
+                await update_settings({"f_shortners": items}); SESSIONS.pop(user.id, None)
+                await f_shortner_detail_proxy(client, session, sc("Shortner test successful.") + "\n" + short_url)
+            elif step == "f_shortner_tutorial_url":
                 parsed = urllib.parse.urlparse(value)
-                if parsed.scheme not in ("http", "https") or not parsed.netloc:
-                    raise ValueError("Send a valid http(s) tutorial URL.")
-                await update_settings({"f_tutorial_url": value, "f_tutorial_enabled": True})
-                SESSIONS.pop(user.id, None)
-                await f_verify_menu_proxy(client, session, sc("F Token tutorial URL saved and enabled."))
+                if parsed.scheme not in ("http", "https") or not parsed.netloc: raise ValueError("Send a valid http(s) tutorial URL.")
+                items = await get_f_shortners(); index = int(session.get("shortner_index", -1))
+                if not 0 <= index < len(items): raise ValueError("The selected shortner no longer exists.")
+                items[index]["tutorial_url"] = value; items[index]["tutorial_enabled"] = True
+                await update_settings({"f_shortners": items}); SESSIONS.pop(user.id, None)
+                await f_shortner_detail_proxy(client, session, sc("Tutorial URL saved and enabled."))
             elif step in ("f_min_verify_time", "f_max_verify_time"):
                 seconds = int(value)
                 if seconds < 1 or seconds > 2592000:
