@@ -1,5 +1,6 @@
 """MongoDB helpers for users, generated links, batches, and runtime settings."""
 from datetime import datetime, timezone
+from zoneinfo import ZoneInfo
 
 from motor.motor_asyncio import AsyncIOMotorClient
 
@@ -182,6 +183,57 @@ async def update_settings(values, array_filters=None):
     kwargs = {"array_filters": array_filters} if array_filters else {}
     await settings_collection.update_one({"_id": "global"}, {"$set": values}, upsert=True, **kwargs)
     return await get_settings()
+
+
+async def get_f_shortners():
+    """Return F-token shortners, migrating the previous single-shortner settings once."""
+    settings = await get_settings()
+    items = settings.get("f_shortners")
+    if isinstance(items, list):
+        return items
+    legacy = {
+        "domain": (settings.get("f_shortner") or {}).get("domain"),
+        "api": (settings.get("f_shortner") or {}).get("api"),
+        "tutorial_url": settings.get("f_tutorial_url"),
+        "tutorial_enabled": bool(settings.get("f_tutorial_enabled", False)),
+        "verification_msg": settings.get("link_verification_msg"),
+    }
+    items = [legacy] if any(legacy.values()) else []
+    await update_settings({"f_shortners": items})
+    return items
+
+
+async def next_f_shortner(user_id: int, shortners):
+    """Choose this user's next configured shortner; the cycle resets at midnight IST."""
+    _require_collection(users_collection, "users")
+    today = datetime.now(ZoneInfo("Asia/Kolkata")).date().isoformat()
+    count = len(shortners or [])
+    if not count:
+        return None
+    await users_collection.update_one({"user_id": int(user_id)},
+        {"$setOnInsert": {"user_id": int(user_id)}}, upsert=True)
+    while True:
+        user = await users_collection.find_one({"user_id": int(user_id)},
+            {"f_shortner_cursor": 1, "f_shortner_cycle_date": 1}) or {}
+        old_date = user.get("f_shortner_cycle_date")
+        old_cursor = int(user.get("f_shortner_cursor", 0) or 0)
+        start = old_cursor % count if old_date == today else 0
+        selected_index = None
+        for offset in range(count):
+            index = (start + offset) % count
+            item = shortners[index] or {}
+            if str(item.get("domain") or "").strip() and str(item.get("api") or "").strip():
+                selected_index = index
+                break
+        query = {"user_id": int(user_id)}
+        query["f_shortner_cycle_date"] = old_date if old_date is not None else {"$exists": False}
+        query["f_shortner_cursor"] = old_cursor if "f_shortner_cursor" in user else {"$exists": False}
+        next_cursor = ((selected_index + 1) % count) if selected_index is not None else 0
+        result = await users_collection.update_one(query, {"$set": {
+            "f_shortner_cycle_date": today, "f_shortner_cursor": next_cursor
+        }})
+        if result.matched_count:
+            return (shortners[selected_index], selected_index) if selected_index is not None else None
 
 
 async def list_force_sub():
