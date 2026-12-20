@@ -16,6 +16,7 @@ def _env_bool(name: str, default: bool) -> bool:
 API_ID = int(os.getenv("API_ID", "0"))
 API_HASH = os.getenv("API_HASH", "")
 BOT_TOKEN = os.getenv("BOT_TOKEN", "")
+MINI_APP_URL = os.getenv("MINI_APP_URL", "https://muddekibat.blog/")
 MONGO_URI = os.getenv("MONGO_URI", "")
 DB_NAME = os.getenv("DB_NAME", "gpt_file_share")
 LOG_CHANNEL_ID = int(os.getenv("LOG_CHANNEL_ID", "0") or "0")
