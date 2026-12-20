@@ -100,7 +100,6 @@ def _account_state(user_id, telegram_user=None):
     ) or {}
     premium = _status(record.get("premium_until"), now)
     verification = _status(record.get("verified_until"), now)
-    enabled = bool(settings.get("token_verification", False))
     verify_time = max(1, int(settings.get("verify_time", 86400) or 86400))
     cooldown_until = _as_utc(record.get("adsgram_rewarded_at"))
     cooldown = bool(cooldown_until and cooldown_until + AD_REWARD_COOLDOWN > now)
@@ -108,9 +107,8 @@ def _account_state(user_id, telegram_user=None):
         "name": str((telegram_user or {}).get("first_name") or "Telegram user")[:64],
         "premium": premium,
         "verification": verification,
-        "token_verification_enabled": enabled,
         "verify_time_seconds": verify_time,
-        "can_watch_ad": enabled and not premium["active"] and not verification["active"] and not cooldown,
+        "can_watch_ad": not premium["active"] and not verification["active"] and not cooldown,
         "ad_cooldown": cooldown,
     }
 
@@ -180,8 +178,6 @@ class MiniAppHandler(BaseHTTPRequestHandler):
 
             if self.path == "/api/ad-session":
                 state = _account_state(user_id, telegram_user)
-                if not state["token_verification_enabled"]:
-                    return _json(self, 403, {"error": "Token verification is currently disabled."})
                 if state["premium"]["active"]:
                     return _json(self, 403, {"error": "Premium is active. No ad verification is required."})
                 if state["verification"]["active"]:
@@ -221,8 +217,6 @@ class MiniAppHandler(BaseHTTPRequestHandler):
                 return _json(self, 409, {"error": "Rewarded ad session expired or already used. Please try again."})
 
             settings = settings_collection.find_one({"_id": "global"}) or {}
-            if not settings.get("token_verification", False):
-                return _json(self, 403, {"error": "Token verification is currently disabled."})
             verify_time = max(1, int(settings.get("verify_time", 86400) or 86400))
             users.update_one({"user_id": user_id}, {"$setOnInsert": {"user_id": user_id}}, upsert=True)
             eligibility = {
