@@ -109,8 +109,6 @@
         adNotice.textContent = "Premium is active. Ad verification is not required.";
       } else if (data.verification.active) {
         adNotice.textContent = "Your account is already verified.";
-      } else if (!data.token_verification_enabled) {
-        adNotice.textContent = "Token verification is currently disabled.";
       }
       loading.hidden = true;
       document.getElementById("content").hidden = false;
