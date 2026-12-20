@@ -23,6 +23,7 @@ COMMANDS = [
     ("add_premium", "Grant premium access to a user", True),
     ("upgrade", "View premium plans", False),
     ("mypremium", "Check your verification status", False),
+    ("verify", "Open your account status Mini App", False),
 ]
 
 
