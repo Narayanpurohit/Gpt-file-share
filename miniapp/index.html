@@ -122,19 +122,25 @@
     adButton.disabled = true;
     adNotice.textContent = "Preparing your rewarded ad…";
     error.style.display = "none";
+    let activeSessionId = null;
     try {
       if (!window.Adsgram || typeof window.Adsgram.init !== "function") {
         throw new Error("Rewarded ads are temporarily unavailable. Please try again later.");
       }
       const session = await api("/api/ad-session", {});
+      activeSessionId = session.session_id;
       const controller = window.Adsgram.init({blockId: session.block_id});
       adNotice.textContent = "Please watch the ad until it is completed.";
       await controller.show();
       adNotice.textContent = "Confirming your reward…";
       await api("/api/reward-complete", {sessionId: session.session_id});
+      activeSessionId = null;
       adNotice.textContent = "ʀᴇᴡᴀʀᴅ ᴄᴏᴍᴘʟᴇᴛᴇ · ʏᴏᴜʀ ᴀᴄᴄᴏᴜɴᴛ ɪs ᴠᴇʀɪғɪᴇᴅ.";
       await load();
     } catch (err) {
+      if (activeSessionId) {
+        try { await api("/api/ad-session-cancel", {sessionId: activeSessionId}); } catch (_) {}
+      }
       adNotice.textContent = "";
       showError(err.message || "The ad was skipped or could not be completed. No verification was added.");
       adButton.disabled = false;
