@@ -6,6 +6,7 @@
   <meta name="theme-color" content="#101827">
   <title>Account Status</title>
   <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <script src="https://sad.adsgram.ai/js/sad.min.js"></script>
   <style>
     :root{color-scheme:dark;--bg:#101827;--card:#1b2638;--muted:#9aa9bd;--text:#f4f7fb;--accent:#65a9ff;--good:#36c98f;--bad:#ff7777}
     *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:16px/1.5 system-ui,-apple-system,Segoe UI,sans-serif;padding:28px 18px calc(28px + env(safe-area-inset-bottom))}
@@ -16,6 +17,8 @@
     .status{font-size:12px;font-weight:700;padding:5px 10px;border-radius:999px;background:#354257;color:#d8e2f0}
     .status.active{background:#153d35;color:#75e5b9}.status.inactive{background:#482b35;color:#ffaaaa}
     .expiry{font-size:14px;color:var(--muted);margin:13px 0 0}.remaining{font-size:19px;font-weight:700;margin:7px 0 0}
+    .action{width:100%;border:0;border-radius:13px;background:var(--accent);color:#071321;font-weight:800;font-size:15px;padding:15px 18px;margin-top:16px;cursor:pointer}
+    .action:disabled{opacity:.55;cursor:wait}.notice{color:var(--muted);font-size:13px;margin:10px 2px 0;min-height:20px}
     .error{color:#ffaaaa;background:#482b35;padding:13px;border-radius:12px;margin-top:18px;display:none}
     .loading{color:var(--muted);padding:24px 0}.foot{color:var(--muted);font-size:12px;text-align:center;margin-top:25px}
   </style>
@@ -34,6 +37,8 @@
     <article class="card">
       <div class="card-head"><h2>Verification</h2><span id="verify-badge" class="status">—</span></div>
       <p id="verify-expiry" class="expiry"></p><p id="verify-remaining" class="remaining"></p>
+      <button id="watch-ad" class="action" type="button" hidden>ᴡᴀᴛᴄʜ ᴀᴅ & ᴠᴇʀɪғʏ</button>
+      <p id="ad-notice" class="notice" aria-live="polite"></p>
     </article>
   </section>
   <div id="error" class="error"></div>
@@ -44,7 +49,10 @@
   const tg = window.Telegram && window.Telegram.WebApp;
   const loading = document.getElementById("loading");
   const error = document.getElementById("error");
+  const adButton = document.getElementById("watch-ad");
+  const adNotice = document.getElementById("ad-notice");
   if (tg) { tg.ready(); tg.expand(); }
+
   const remaining = (seconds) => {
     if (!seconds) return "No remaining time";
     const days = Math.floor(seconds / 86400);
@@ -67,32 +75,73 @@
       ? remaining(item.remaining_seconds) + " remaining"
       : "Not currently active";
   };
+  const api = async (path, payload) => {
+    const response = await fetch(path, {
+      method: "POST",
+      headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({...payload, initData: tg.initData})
+    });
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error || "The request could not be completed.");
+    return data;
+  };
+  const showError = (message) => {
+    error.style.display = "block";
+    error.textContent = message;
+  };
   async function load() {
     if (!tg || !tg.initData) {
       loading.hidden = true;
-      error.style.display = "block";
-      error.textContent = "Please open this page using the Mini App button inside the Telegram bot.";
+      showError("Please open this page using the Mini App button inside the Telegram bot.");
       return;
     }
     try {
-      const response = await fetch("/api/status", {
-        method: "POST",
-        headers: {"Content-Type": "application/json"},
-        body: JSON.stringify({initData: tg.initData})
-      });
-      const data = await response.json();
-      if (!response.ok) throw new Error(data.error || "Unable to load account status.");
+      const data = await api("/api/status", {});
       document.getElementById("greeting").textContent = "Hello, " + data.name;
       render("premium", data.premium);
       render("verify", data.verification);
+      adButton.hidden = !data.can_watch_ad;
+      if (data.can_watch_ad) {
+        adButton.textContent = "ᴡᴀᴛᴄʜ ᴀᴅ & ᴠᴇʀɪғʏ · " + remaining(data.verify_time_seconds);
+      } else if (data.ad_cooldown) {
+        adNotice.textContent = "Please wait before watching another rewarded ad.";
+      } else if (data.premium.active) {
+        adNotice.textContent = "Premium is active. Ad verification is not required.";
+      } else if (data.verification.active) {
+        adNotice.textContent = "Your account is already verified.";
+      } else if (!data.token_verification_enabled) {
+        adNotice.textContent = "Token verification is currently disabled.";
+      }
       loading.hidden = true;
       document.getElementById("content").hidden = false;
     } catch (err) {
       loading.hidden = true;
-      error.style.display = "block";
-      error.textContent = err.message;
+      showError(err.message);
     }
   }
+
+  adButton.addEventListener("click", async () => {
+    adButton.disabled = true;
+    adNotice.textContent = "Preparing your rewarded ad…";
+    error.style.display = "none";
+    try {
+      if (!window.Adsgram || typeof window.Adsgram.init !== "function") {
+        throw new Error("Rewarded ads are temporarily unavailable. Please try again later.");
+      }
+      const session = await api("/api/ad-session", {});
+      const controller = window.Adsgram.init({blockId: session.block_id});
+      adNotice.textContent = "Please watch the ad until it is completed.";
+      await controller.show();
+      adNotice.textContent = "Confirming your reward…";
+      await api("/api/reward-complete", {sessionId: session.session_id});
+      adNotice.textContent = "ʀᴇᴡᴀʀᴅ ᴄᴏᴍᴘʟᴇᴛᴇ · ʏᴏᴜʀ ᴀᴄᴄᴏᴜɴᴛ ɪs ᴠᴇʀɪғɪᴇᴅ.";
+      await load();
+    } catch (err) {
+      adNotice.textContent = "";
+      showError(err.message || "The ad was skipped or could not be completed. No verification was added.");
+      adButton.disabled = false;
+    }
+  });
   load();
 })();
 </script>
