@@ -161,7 +161,7 @@ class MiniAppHandler(BaseHTTPRequestHandler):
         self.wfile.write(body)
 
     def do_POST(self):
-        routes = {"/api/status", "/api/ad-session", "/api/reward-complete"}
+        routes = {"/api/status", "/api/ad-session", "/api/ad-session-cancel", "/api/reward-complete"}
         if self.path not in routes:
             return _json(self, 404, {"error": "Not found"})
         payload, error = _read_payload(self)
@@ -202,6 +202,12 @@ class MiniAppHandler(BaseHTTPRequestHandler):
             session_id = payload.get("sessionId")
             if not isinstance(session_id, str) or not (20 <= len(session_id) <= 128):
                 return _json(self, 400, {"error": "Invalid rewarded ad session."})
+            if self.path == "/api/ad-session-cancel":
+                ad_sessions.update_one(
+                    {"session_id": session_id, "user_id": user_id, "status": "pending"},
+                    {"$set": {"status": "cancelled", "cancelled_at": datetime.now(timezone.utc)}},
+                )
+                return _json(self, 200, {"ok": True})
             now = datetime.now(timezone.utc)
             session = ad_sessions.find_one_and_update(
                 {
