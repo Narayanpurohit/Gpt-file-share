@@ -57,12 +57,11 @@ async def _resolve_and_check(client, reference):
 
 def _serialize_message(message, batch_id, channel_id):
     media_file = getattr(message, "file", None)
+    # Batch delivery reads media from the original channel/message reference,
+    # so a Bot API file_id is unnecessary here. In Telethon 1.46, packing
+    # some channel Photo objects can fail when Telegram returns the newer
+    # PhotoSize representation without a legacy FileLocation.
     file_id = None
-    if message.media is not None:
-        try:
-            file_id = utils.pack_bot_file_id(message.photo or message.document)
-        except (TypeError, ValueError):
-            file_id = None
 
     if message.photo:
         kind = "photo"
