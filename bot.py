@@ -12,6 +12,7 @@ from Plugins.settings import register as register_settings
 from Plugins.broadcast import register as register_broadcast
 from Plugins.sets import register as register_sets
 from Plugins.commands import refresh_command_menu
+from Plugins.miniapp import register as register_miniapp
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s | %(levelname)s | %(name)s | %(message)s")
 logger = logging.getLogger(__name__)
@@ -27,6 +28,7 @@ async def main():
     register_batch(client)
     register_broadcast(client)
     register_sets(client)
+    register_miniapp(client)
     try:
         await client.start(bot_token=BOT_TOKEN)
         me = await client.get_me()
